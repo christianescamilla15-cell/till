@@ -3,50 +3,54 @@
 [![ci](https://github.com/christianescamilla15-cell/till/actions/workflows/ci.yml/badge.svg)](https://github.com/christianescamilla15-cell/till/actions/workflows/ci.yml)
 [![seguridad](https://github.com/christianescamilla15-cell/till/actions/workflows/seguridad.yml/badge.svg)](https://github.com/christianescamilla15-cell/till/actions/workflows/seguridad.yml)
 
-**Implementación de referencia, abierta, de una red de 15 mil cajeros de sucursal automatizados.**
-Del dispositivo al centro de datos: reciclador de efectivo, lector EMV, enlace ISO 8583 con el banco,
-libro mayor de partida doble, reversas que sobreviven a un apagón, cuadre de fin de día y un simulador
-de flota que corre los 15 000 cajeros en menos de un segundo.
+**Español** · [English](README.en.md)
 
-**Demo en vivo: [till-cajero.vercel.app](https://till-cajero.vercel.app)** — la API corre en tu navegador.
+**Un cajero que no cobra si no entrega.**
 
-> Todo lo físico es simulado. Este repositorio no controla hardware real ni procesa tarjetas reales:
-> sólo acepta PANs de prueba públicos. El diseño de hardware de referencia está en
-> [`docs/hardware.md`](docs/hardware.md).
+Till es el software completo de un cajero automático de banco: mueve los billetes, habla con el banco, lleva su propia
+contabilidad y cuadra al cerrar el día. Todo lo físico es simulado. Lo que se prueba aquí es qué pasa cuando algo se
+rompe a la mitad: el banco ya aprobó, el cliente todavía no tiene el dinero y se va la luz.
 
-## Por qué existe
+**[Pruébalo en tu navegador](https://till-cajero.vercel.app)**: arma una falla, haz un retiro y mira los mensajes que
+viajan al banco.
 
-El 17 de noviembre de 2026 se publicó que un empresario mexicano planea sustituir a 15 mil cajeros
-humanos de sucursal por máquinas: primero máquinas y después conectarlas a inteligencia artificial.
+[![La demo con un retiro a medias y la luz cortada](web/capturas/06-corte-energia.png)](https://till-cajero.vercel.app)
 
-Till es la implementación de referencia de ese sistema, escrita para demostrar que se puede diseñar
-completo —dispositivo, transacción, contabilidad, conciliación, operación de flota y despliegue— con
-las reglas que un banco exige. No representa a ningún banco ni empresa: es «una red de 15 mil cajeros».
+## Qué hace cuando algo falla
 
-## Principio rector
-
-**Una operación no cuenta hasta que el dispositivo confirma y el banco acusa recibo.**
-
-De ahí sale todo lo demás:
-
-- Un retiro se registra en el libro mayor sólo cuando el reciclador confirma que el cliente tomó el
-  efectivo y el banco aprobó la 0200.
-- Cualquier falla después de autorizar dispara una reversa (0420) por lo que no se entregó: total, o
-  parcial con montos de reemplazo (campo 95). La reversa se guarda antes de enviarse y se reenvía
-  (0421) hasta recibir el 0430, aunque el proceso muera a media operación.
-- Nunca hay cargo sin entrega de efectivo, y nunca hay entrega sin cargo.
-- Exactamente una vez: llave de idempotencia por solicitud, llave por asiento contable y un host que no
-  aplica dos veces la misma 0200 ni la misma reversa.
-
-## Plan por etapas
-
-| Etapa | Qué es | Estado |
+| Falla | El cajero | Se le cobra al cliente |
 |---|---|---|
-| **1. Automatización determinista** | Máquinas que hacen lo que hace un cajero humano en ventanilla (retiro, depósito, pago de crédito, envío de remesa) con garantías transaccionales y cuadre exacto. | **Este repositorio**: núcleo con pruebas y una [demo web](#demo-web) sobre la API real. |
-| **2. IA detrás de una compuerta de reglas** | Asistente por voz, verificación de identidad por visión y detección de fraude. **La IA propone, las reglas autorizan**: ningún modelo mueve dinero; sus salidas son señales que una compuerta determinista acepta o rechaza, con bitácora. | Diseño; se monta sobre la Etapa 1 cuando ésta es estable a escala regional. |
+| Se atoran los billetes al contarlos | Le pide al banco deshacer el cargo | Nada |
+| Sólo sale una parte | Pide deshacer lo que no salió | Lo que recibió |
+| Se va la luz antes de entregar | Al volver, deshace el cargo | Nada |
+| Se va la luz cuando el cliente ya tomó el dinero | Al volver, lo da por entregado | Todo |
+| El banco no contesta que lo deshizo | Lo repite hasta que conteste. El banco abona una sola vez | Nada |
 
-El despliegue por oleadas (piloto de 50 sucursales → región → nacional) y lo que se mide en cada una
-está en [`docs/etapas.md`](docs/etapas.md).
+Cada renglón es una prueba, y en todas tienen que cuadrar tres cuentas: los billetes que hay, el libro del cajero y el del
+banco. [Las once fallas, con su detalle](#qué-pasa-con-cada-falla).
+
+## Cómo está probado
+
+| | |
+|---|---|
+| Reglas | [95 reglas de negocio](docs/reglas.md), cada una con su prueba. Otra prueba revisa que no falte ninguna |
+| Cambios de estado | Las 144 parejas posibles. Lo que no está permitido se rechaza sin tocar nada |
+| Fallas al azar | Secuencias de operaciones con apagones y mensajes perdidos: ni el efectivo ni los saldos se descuadran |
+| Muchos cajeros | Un día de 15,000 cajeros simulado en 0.77 s, y 20 más con el programa real, que tienen que cuadrar |
+| Lo que se publica | El CI corre todo con la versión de Python de la demo y hace un retiro completo en un navegador |
+
+```bash
+python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest
+```
+
+## Lo que no es
+
+- **No controla un cajero real** ni acepta tarjetas reales: sólo números de prueba públicos.
+- **No tiene PIN** ni el manejo de llaves que exige una red de verdad.
+- **La flota es un modelo** con supuestos míos, no datos de un banco.
+- **El asistente con IA está diseñado, no construido** ([etapas](docs/etapas.md)).
+
+[La lista completa](#alcance-honesto). Lo que sigue es el detalle para quien quiera leer el código.
 
 ## Arquitectura
 
@@ -149,6 +153,40 @@ balanceado, que el cuadre a tres bandas cuadre y que no haya un PAN en claro en 
 `tests/test_propiedades.py` (Hypothesis) genera secuencias aleatorias de operaciones con fallas
 aleatorias —incluidos cortes de energía y acuses perdidos— y comprueba las mismas invariantes más
 la conservación del efectivo y del saldo del cliente.
+
+## Por qué existe
+
+El 17 de noviembre de 2026 se publicó que un empresario mexicano planea sustituir a 15 mil cajeros
+humanos de sucursal por máquinas: primero máquinas y después conectarlas a inteligencia artificial.
+
+Till es la implementación de referencia de ese sistema, escrita para demostrar que se puede diseñar
+completo —dispositivo, transacción, contabilidad, conciliación, operación de flota y despliegue— con
+las reglas que un banco exige. No representa a ningún banco ni empresa: es «una red de 15 mil cajeros».
+
+## Principio rector
+
+**Una operación no cuenta hasta que el dispositivo confirma y el banco acusa recibo.**
+
+De ahí sale todo lo demás:
+
+- Un retiro se registra en el libro mayor sólo cuando el reciclador confirma que el cliente tomó el
+  efectivo y el banco aprobó la 0200.
+- Cualquier falla después de autorizar dispara una reversa (0420) por lo que no se entregó: total, o
+  parcial con montos de reemplazo (campo 95). La reversa se guarda antes de enviarse y se reenvía
+  (0421) hasta recibir el 0430, aunque el proceso muera a media operación.
+- Nunca hay cargo sin entrega de efectivo, y nunca hay entrega sin cargo.
+- Exactamente una vez: llave de idempotencia por solicitud, llave por asiento contable y un host que no
+  aplica dos veces la misma 0200 ni la misma reversa.
+
+## Plan por etapas
+
+| Etapa | Qué es | Estado |
+|---|---|---|
+| **1. Automatización determinista** | Máquinas que hacen lo que hace un cajero humano en ventanilla (retiro, depósito, pago de crédito, envío de remesa) con garantías transaccionales y cuadre exacto. | **Este repositorio**: núcleo con pruebas y una [demo web](#demo-web) sobre la API real. |
+| **2. IA detrás de una compuerta de reglas** | Asistente por voz, verificación de identidad por visión y detección de fraude. **La IA propone, las reglas autorizan**: ningún modelo mueve dinero; sus salidas son señales que una compuerta determinista acepta o rechaza, con bitácora. | Diseño; se monta sobre la Etapa 1 cuando ésta es estable a escala regional. |
+
+El despliegue por oleadas (piloto de 50 sucursales → región → nacional) y lo que se mide en cada una
+está en [`docs/etapas.md`](docs/etapas.md).
 
 ## Cómo ejecutarlo
 
