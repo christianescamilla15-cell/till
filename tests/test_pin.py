@@ -7,6 +7,7 @@ abierto openemv/dukpt (test/dukpt_aes128_test.c). La llave, el identificador y l
 from __future__ import annotations
 
 import glob
+from pathlib import Path
 
 import pytest
 from hypothesis import given, settings, strategies as st
@@ -272,7 +273,7 @@ def test_el_pin_no_queda_en_la_base_ni_en_la_traza_ni_en_los_eventos(tmp_path, c
     red.transporte.programar(FallaEnlace.RESPUESTA_PERDIDA, "0200")
     ops = [correr(red.cajero(T).operar(_retiro(f"r{i}"), pan=PAN, pin=p)) for i, p in enumerate([pin, "739183", pin])]
     assert [o.estado for o in ops] == [Estado.REVERTIDA, Estado.RECHAZADA, Estado.CONFIRMADA]
-    disco = b"".join(open(a, "rb").read() for a in glob.glob(red.ruta_db + "*"))
+    disco = b"".join(Path(a).read_bytes() for a in glob.glob(red.ruta_db + "*"))
     c = red.cajero(T)
     visible = repr((red.traza.listar(), [r.como_dict() for r in ops], c.teclado, vars(red.host.boveda), c.impresora.comprobantes,
                     [e for d in c.dispositivos.values() for e in d.eventos_recientes], c.teclado.estado()))
