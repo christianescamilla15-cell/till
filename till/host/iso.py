@@ -10,7 +10,7 @@ Campos principales: 2 PAN (sólo viaja, nunca se persiste), 3 código de proceso
 4 monto en centavos, 7 fecha y hora de transmisión (UTC), 11 STAN, 12/13 hora y
 fecha locales, 32 adquirente, 37 RRN, 38 autorización, 39 respuesta (o motivo
 en la reversa), 41 terminal, 42 comercio, 43 ubicación, 49 moneda (484 = MXN),
-54 saldo, 55 datos del chip, 70 código de red, 90 datos originales, 95 montos
+52 PIN cifrado, 54 saldo, 55 datos del chip, 62 número de llave del teclado (KSN), 70 código de red, 90 datos originales, 95 montos
 de reemplazo (reversa parcial), 103 cuenta destino.
 """
 
@@ -32,6 +32,9 @@ except Exception:  # pragma: no cover - sin base de zonas horarias
     ZONA_LOCAL = timezone.utc
 
 ESPEC: dict[str, Any] = copy.deepcopy(default_ascii)
+# El campo 52 nació para bloques DES de 8 bytes; el bloque de PIN con AES (ISO 9564 formato 4) mide 16. El tamaño y el
+# campo del KSN (aquí el 62, de uso privado) se pactan con el switch: son convención de Till.
+ESPEC["52"]["max_len"] = 32  # 16 bytes en hexadecimal, porque la codificación es ASCII
 
 
 class MTI:
@@ -63,7 +66,10 @@ class Respuesta:
     MONTO_INVALIDO = "13"
     TARJETA_INVALIDA = "14"
     FONDOS_INSUFICIENTES = "51"
+    PIN_INCORRECTO = "55"
     EXCEDE_LIMITE = "61"
+    INTENTOS_DE_PIN = "75"
+    PIN_ILEGIBLE = "81"
     EMISOR_NO_DISPONIBLE = "91"
 
 
@@ -82,7 +88,10 @@ DESCRIPCION_RESPUESTA = {
     "13": "monto inválido",
     "14": "tarjeta inválida",
     "51": "fondos insuficientes",
+    "55": "PIN incorrecto",
     "61": "excede el límite de retiro",
+    "75": "tarjeta bloqueada por intentos de PIN",
+    "81": "no se pudo descifrar el PIN",
     "91": "emisor no disponible",
 }
 
@@ -157,7 +166,7 @@ def leer_campo_54(valor: str | None) -> int | None:
 
 
 def sin_datos_sensibles(msg: dict[str, str]) -> dict[str, str]:
-    """Copia apta para bitácoras: PAN enmascarado y sin datos del chip."""
+    """Copia apta para bitácoras: PAN enmascarado, sin datos del chip y sin el bloque de PIN (aunque vaya cifrado)."""
     limpio = {k: v for k, v in msg.items() if k not in ("55", "52", "35")}
     if "2" in limpio:
         pan = limpio["2"]

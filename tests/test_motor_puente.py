@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from till.red import PIN_DEMO
+
 RAIZ = Path(__file__).resolve().parents[1]
 PUENTE = RAIZ / "web" / "src" / "motor" / "puente.py"
 PAN = "4111111111111111"
@@ -46,7 +48,7 @@ def test_el_puente_arranca_la_app_y_atiende_un_retiro_completo(puente, tmp_path)
         try:
             salud = await _llamar(puente, "GET", "/api/salud")
             retiro = await _llamar(puente, "POST", "/api/cajeros/TILL0001/operaciones",
-                                   {"tipo": "retiro", "pan": PAN, "monto_pesos": 2500}, **{"Idempotency-Key": "p-1"})
+                                   {"tipo": "retiro", "pan": PAN, "pin": PIN_DEMO, "monto_pesos": 2500}, **{"Idempotency-Key": "p-1"})
             detalle = await _llamar(puente, "GET", f"/api/operaciones/{retiro[1]['tx_id']}")
             cuadre = await _llamar(puente, "GET", "/api/cajeros/TILL0001/cuadre")
             consulta = await _llamar(puente, "GET", "/api/cajeros/TILL0001/operaciones?limite=1")
@@ -71,7 +73,7 @@ def test_el_puente_entrega_los_errores_de_la_api_tal_cual(puente):
         try:
             return (
                 await _llamar(puente, "GET", "/api/cajeros/NOEXISTE"),
-                await _llamar(puente, "POST", "/api/cajeros/TILL0001/operaciones", {"tipo": "retiro", "pan": PAN, "monto_pesos": 100}),
+                await _llamar(puente, "POST", "/api/cajeros/TILL0001/operaciones", {"tipo": "retiro", "pan": PAN, "pin": PIN_DEMO, "monto_pesos": 100}),
                 await _llamar(puente, "GET", "/api/no-existe"),
                 await _llamar(puente, "GET", "/api/docs"),  # sin Swagger en la demo: la CSP no permite su CDN
             )

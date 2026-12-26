@@ -2,7 +2,7 @@
 
 > Generado por `herramientas/archimate.py` a partir del mismo modelo que [`till.archimate.xml`](till.archimate.xml) (formato de intercambio de The Open Group, ArchiMate 3.1). No se edita a mano: `python3 herramientas/archimate.py` regenera los dos archivos y `tests/test_archimate.py` falla si no coinciden.
 
-El modelo tiene **98 elementos**, **126 relaciones** y **5 vistas**. Cada componente de aplicación y cada objeto de datos lleva la propiedad «código» con el archivo que lo implementa. Para abrirlo en una herramienta de modelado (p. ej. Archi): *File → Import → Open Exchange XML Model*.
+El modelo tiene **99 elementos**, **128 relaciones** y **5 vistas**. Cada componente de aplicación y cada objeto de datos lleva la propiedad «código» con el archivo que lo implementa. Para abrirlo en una herramienta de modelado (p. ej. Archi): *File → Import → Open Exchange XML Model*.
 
 Notación en los diagramas: `--*` composición, `--o` agregación, `-->` asignación o servicio, `-.->` realización, influencia o flujo (el texto lo dice), `-.-` acceso, `==>` disparo, `---` asociación.
 
@@ -191,6 +191,7 @@ flowchart TB
     do_asientos["Asientos y movimientos<br/><i>DataObject</i>"]
     do_mensaje["Mensaje ISO 8583<br/><i>DataObject</i>"]
     do_token["Token de tarjeta y PAN enmascarado<br/><i>DataObject</i>"]
+    ac_pin["PIN cifrado<br/><i>ApplicationComponent</i>"]
     ac_maquina -.->|"realization"| as_autorizar
     ac_reversas -.->|"realization"| as_revertir
     ac_libro -.->|"realization"| as_registrar
@@ -208,6 +209,8 @@ flowchart TB
     ac_enlace -->|"serving"| ac_cliente_iso
     ac_traza -->|"serving"| ac_cliente_iso
     ac_seguridad -->|"serving"| ac_dispositivos
+    ac_pin -->|"serving"| ac_dispositivos
+    ac_pin -->|"serving"| ac_autorizador
     ac_maquina -->|"serving"| ac_cuadre
     ac_autorizador -->|"serving · totales del banco"| ac_cuadre
     ac_red -->|"serving"| ac_api
@@ -242,13 +245,13 @@ flowchart TB
 | Bitácora transaccional — Estados, historial, STAN y cola de reversas (escritura anticipada). | ApplicationComponent | [`till/core/bitacora.py`](../../till/core/bitacora.py) |
 | Reenvío de reversas — 0420/0421 con espera exponencial hasta el 0430. | ApplicationComponent | [`till/core/reversas.py`](../../till/core/reversas.py) |
 | Libro mayor de partida doble — Sólo anexar, con llave de idempotencia por asiento. | ApplicationComponent | [`till/ledger/libro.py`](../../till/ledger/libro.py) |
-| Dispositivos simulados — Reciclador, lector EMV, impresora y cámara con inyección de fallas. | ApplicationComponent | [`till/devices/base.py`](../../till/devices/base.py) |
+| Dispositivos simulados — Reciclador, lector, teclado, impresora y cámara con inyección de fallas. | ApplicationComponent | [`till/devices/base.py`](../../till/devices/base.py) |
 | Comandos y eventos de dispositivo (estilo XFS4IoT) | ApplicationInterface | [`till/devices/base.py`](../../till/devices/base.py) |
 | Tokenización y criptograma — Token con llave, enmascarado 6+4, ARQC simulado. | ApplicationComponent | [`till/seguridad.py`](../../till/seguridad.py) |
 | Cliente ISO 8583 — Arma 0200, 0420/0421 y 0800 del lado del cajero. | ApplicationComponent | [`till/host/cliente.py`](../../till/host/cliente.py) |
 | Mensajes ISO 8583 — 0200/0210, 0420/0421/0430, 0800/0810. | ApplicationInterface | [`till/host/iso.py`](../../till/host/iso.py) |
 | Enlace con el banco — Transporte en proceso (con fallas) o TCP con marco de 2 bytes. | ApplicationComponent | [`till/host/enlace.py`](../../till/host/enlace.py) |
-| Traza ISO 8583 — Lo que viajó, sin PAN en claro ni campo 55. | ApplicationComponent | [`till/host/traza.py`](../../till/host/traza.py) |
+| Traza ISO 8583 — Lo que viajó, sin PAN en claro, campo 55 ni bloque de PIN. | ApplicationComponent | [`till/host/traza.py`](../../till/host/traza.py) |
 | Autorizador simulado (banco) — Cuentas, límites, créditos, remesas; idempotente. | ApplicationComponent | [`till/host/autorizador.py`](../../till/host/autorizador.py) |
 | Autorizar operación | ApplicationService | [`till/core/maquina.py`](../../till/core/maquina.py) |
 | Revertir operación | ApplicationService | [`till/core/reversas.py`](../../till/core/reversas.py) |
@@ -260,6 +263,7 @@ flowchart TB
 | Asientos y movimientos — Tablas asientos y movimientos. | DataObject | [`till/ledger/libro.py`](../../till/ledger/libro.py) |
 | Mensaje ISO 8583 | DataObject | [`till/host/iso.py`](../../till/host/iso.py) |
 | Token de tarjeta y PAN enmascarado | DataObject | [`till/seguridad.py`](../../till/seguridad.py) |
+| PIN cifrado — Una llave por operación (AES DUKPT) y bloque de formato 4. | ApplicationComponent | [`till/pin.py`](../../till/pin.py) |
 
 ## Tecnología
 
@@ -350,7 +354,7 @@ flowchart TB
 | API HTTP (FastAPI) — La misma app en local, en las pruebas y en el navegador. | ApplicationComponent | [`till/api/app.py`](../../till/api/app.py) |
 | Bitácora transaccional — Estados, historial, STAN y cola de reversas (escritura anticipada). | ApplicationComponent | [`till/core/bitacora.py`](../../till/core/bitacora.py) |
 | Libro mayor de partida doble — Sólo anexar, con llave de idempotencia por asiento. | ApplicationComponent | [`till/ledger/libro.py`](../../till/ledger/libro.py) |
-| Dispositivos simulados — Reciclador, lector EMV, impresora y cámara con inyección de fallas. | ApplicationComponent | [`till/devices/base.py`](../../till/devices/base.py) |
+| Dispositivos simulados — Reciclador, lector, teclado, impresora y cámara con inyección de fallas. | ApplicationComponent | [`till/devices/base.py`](../../till/devices/base.py) |
 | Enlace con el banco — Transporte en proceso (con fallas) o TCP con marco de 2 bytes. | ApplicationComponent | [`till/host/enlace.py`](../../till/host/enlace.py) |
 
 ## Implementación y migración

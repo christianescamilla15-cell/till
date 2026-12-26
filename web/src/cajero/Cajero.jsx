@@ -9,6 +9,8 @@ import { Chevron, Energia, Menos, Mas, Microfono, Palomita, Tarjeta } from '../i
 const RAPIDOS = [200, 500, 1000, 2000, 2500, 5000]
 const DENOMINACIONES = [1000, 500, 200, 100, 50, 20]
 const MAX_RETIRO = 9000
+const MIN_PIN = 4
+const MAX_PIN = 12
 
 function useReloj() {
   const formato = () => {
@@ -75,7 +77,7 @@ export default function Cajero({ catalogo, tablero, detalle, operar, recuperacio
   const acercar = () => {
     if (!tarjetas[tarjetaSel]) return
     moverFoco.current = true
-    setP({ pantalla: 'menu', tarjeta: tarjetas[tarjetaSel] })
+    setP({ pantalla: 'pin', tarjeta: tarjetas[tarjetaSel] })
   }
   const terminar = () => setP({ pantalla: 'reposo' })
   const elegir = (tipo) => {
@@ -85,8 +87,8 @@ export default function Cajero({ catalogo, tablero, detalle, operar, recuperacio
 
   const ejecutar = async () => {
     const x = p
-    ir({ pantalla: 'procesando' })
-    const cuerpo = { tipo: x.tipo, pan: x.tarjeta.pan }
+    ir({ pantalla: 'procesando', pin: undefined }) // el PIN sale de la pantalla en cuanto se usa
+    const cuerpo = { tipo: x.tipo, pan: x.tarjeta.pan, pin: x.pin }
     if (x.tipo === 'retiro') cuerpo.monto_pesos = x.montoPesos
     else {
       cuerpo.billetes = x.billetes
@@ -103,6 +105,13 @@ export default function Cajero({ catalogo, tablero, detalle, operar, recuperacio
     switch (p.pantalla) {
       case 'reposo':
         return <Reposo t={t} tituloRef={tituloRef} />
+      case 'pin':
+        return (
+          <Pin
+            t={t} tituloRef={tituloRef} tarjeta={p.tarjeta} terminar={terminar}
+            seguir={(pin) => ir({ pantalla: p.tipo ? 'confirmar' : 'menu', pin })}
+          />
+        )
       case 'menu':
         return <Menu t={t} tarjeta={p.tarjeta} elegir={elegir} terminar={terminar} tituloRef={tituloRef} />
       case 'monto':
@@ -125,12 +134,12 @@ export default function Cajero({ catalogo, tablero, detalle, operar, recuperacio
           </div>
         )
       case 'resultado':
-        return <Resultado t={t} idioma={idioma} tituloRef={tituloRef} p={p} detalle={detalle} seguir={() => ir({ pantalla: 'comprobante' })} terminar={terminar} />
+        return <Resultado t={t} idioma={idioma} tituloRef={tituloRef} p={p} detalle={detalle} seguir={() => ir({ pantalla: 'comprobante' })} otroPin={() => ir({ pantalla: 'pin' })} terminar={terminar} />
       case 'comprobante':
         return (
           <Comprobante
             t={t} tituloRef={tituloRef} p={p} detalle={detalle}
-            otra={() => setP({ pantalla: 'menu', tarjeta: p.tarjeta })} terminar={terminar}
+            otra={() => setP({ pantalla: 'pin', tarjeta: p.tarjeta })} terminar={terminar}
           />
         )
       case 'error':
@@ -138,7 +147,7 @@ export default function Cajero({ catalogo, tablero, detalle, operar, recuperacio
           <div className="p-cuerpo">
             <h3 className="p-titulo" tabIndex={-1} ref={tituloRef}>{t('cancelada_titulo')}</h3>
             <p className="p-sub">{t('error_operacion', { detalle: typeof p.error?.detalle === 'string' ? p.error.detalle : p.error?.message })}</p>
-            <div className="p-acciones"><button type="button" className="p-boton p-activo" onClick={() => setP({ pantalla: 'menu', tarjeta: p.tarjeta })}>{t('regresar')}</button></div>
+            <div className="p-acciones"><button type="button" className="p-boton p-activo" onClick={() => setP({ pantalla: 'pin', tarjeta: p.tarjeta })}>{t('regresar')}</button></div>
           </div>
         )
       case 'apagado':
@@ -214,6 +223,44 @@ function Reposo({ t, tituloRef }) {
       <h3 className="p-logo" tabIndex={-1} ref={tituloRef}>Till</h3>
       <p className="p-sub">{t('abierto')}</p>
       <p className="p-tenue">{t('acerca_tarjeta')}</p>
+    </div>
+  )
+}
+
+// El teclado cifrador, dibujado. Se puede usar con el ratón, con el dedo o con el teclado del equipo; en pantalla sólo
+// se ve cuántos dígitos van.
+function Pin({ t, tituloRef, tarjeta, seguir, terminar }) {
+  const [pin, setPin] = useState('')
+  const poner = (d) => setPin((x) => (x.length < MAX_PIN ? x + d : x))
+  const borrar = () => setPin((x) => x.slice(0, -1))
+  const listo = pin.length >= MIN_PIN
+  const tecla = (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (/^[0-9]$/.test(e.key)) poner(e.key)
+    else if (e.key === 'Backspace') borrar()
+    else if (e.key === 'Enter' && listo && e.target.tagName !== 'BUTTON') seguir(pin)
+    else return
+    e.preventDefault()
+  }
+  return (
+    <div className="p-cuerpo" onKeyDown={tecla}>
+      <h3 className="p-titulo" tabIndex={-1} ref={tituloRef}>{t('teclea_pin')}</h3>
+      <p className="p-sub">{t('tarjeta_leida', { tarjeta: tarjetaCorta(tarjeta.enmascarado) })}</p>
+      <p className="p-pin" role="status" aria-label={t('pin_digitos', { n: pin.length })}>
+        {Array.from({ length: Math.max(MIN_PIN, pin.length) }, (_, k) => (
+          <span key={k} className={`p-pin-punto ${k < pin.length ? 'p-pin-lleno' : ''}`} aria-hidden="true" />
+        ))}
+      </p>
+      <div className="p-teclado" role="group" aria-label={t('pin_teclado')}>
+        {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
+          <button type="button" key={d} className="p-boton" onClick={() => poner(d)}>{d}</button>
+        ))}
+        <button type="button" className="p-boton p-tecla-texto" onClick={borrar} disabled={!pin}>{t('borrar')}</button>
+        <button type="button" className="p-boton" onClick={() => poner('0')}>0</button>
+        <button type="button" className="p-boton p-activo p-tecla-texto" onClick={() => seguir(pin)} disabled={!listo}>{t('continuar')}</button>
+      </div>
+      <p className="p-tenue">{t('pin_prueba', { pin: tarjeta.pin })}</p>
+      <p className="p-pie"><button type="button" className="p-enlace" onClick={terminar}>{t('terminar')}</button></p>
     </div>
   )
 }
@@ -378,7 +425,7 @@ function EstadoReversa({ t, rev, parcial }) {
   )
 }
 
-function Resultado({ t, idioma, tituloRef, p, detalle, seguir, terminar }) {
+function Resultado({ t, idioma, tituloRef, p, detalle, seguir, otroPin, terminar }) {
   const propio = detalle && detalle.operacion?.id === p.resultado.tx_id
   const op = propio ? detalle.operacion : p.resultado
   const rev = propio ? detalle.reversa : null
@@ -421,10 +468,12 @@ function Resultado({ t, idioma, tituloRef, p, detalle, seguir, terminar }) {
       </>
     )
   } else if (estado === 'RECHAZADA') {
-    titulo = t('rechazada_titulo')
+    titulo = t(op.respuesta === '55' ? 'pin_incorrecto_titulo' : op.respuesta === '75' ? 'pin_bloqueada_titulo' : 'rechazada_titulo')
     cuerpo = (
       <>
         <p className="p-sub">{`${op.respuesta} · ${descRespuesta(op.respuesta, idioma)}`}</p>
+        {op.respuesta === '55' && <p className="p-sub">{t('pin_incorrecto_texto')}</p>}
+        {op.respuesta === '75' && <p className="p-sub">{t('pin_bloqueada_texto')}</p>}
         {ingreso && <p className="p-sub">{t('ingreso_fallo_texto')}</p>}
       </>
     )
@@ -439,8 +488,9 @@ function Resultado({ t, idioma, tituloRef, p, detalle, seguir, terminar }) {
       {monto && <p className="p-monto">{monto}</p>}
       {cuerpo}
       <div className="p-acciones">
+        {op.respuesta === '55' && <button type="button" className="p-boton p-activo" onClick={otroPin}>{t('pin_otra_vez')}</button>}
         {hayComprobante
-          ? <button type="button" className="p-boton p-activo" onClick={seguir}>{boton}</button>
+          ? <button type="button" className={`p-boton ${op.respuesta === '55' ? '' : 'p-activo'}`} onClick={seguir}>{boton}</button>
           : <button type="button" className="p-boton p-activo" onClick={terminar}>{t('terminar')}</button>}
       </div>
     </div>

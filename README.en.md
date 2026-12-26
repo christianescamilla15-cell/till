@@ -35,7 +35,7 @@ bank's. [All eleven failures](README.md#qué-pasa-con-cada-falla).
 
 | | |
 |---|---|
-| Rules | [95 business rules](docs/reglas.md), each with its own test. Another test checks that none is missing |
+| Rules | [105 business rules](docs/reglas.md), each with its own test. Another test checks that none is missing |
 | State changes | All 144 possible pairs. Whatever isn't allowed is rejected without touching anything |
 | Random failures | Sequences of operations with power cuts and lost messages: neither the cash nor the balances go off |
 | Many machines | One day of 15,000 machines simulated in 0.77 s, plus 20 running the real program, which must balance |
@@ -48,7 +48,8 @@ python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt && .ve
 ## What it isn't
 
 - **It doesn't control a real cash machine** or accept real cards: only public test numbers.
-- **It has no PIN** and none of the key management that a real network requires.
+- **The PIN is encrypted the way the standard asks, but the keypad and the bank's key vault are simulated**: the
+  certified devices and the key loading of a real network are missing.
 - **The fleet is a model** built on my own assumptions, not on a bank's data.
 - **The AI assistant is designed, not built** ([stages, in Spanish](docs/etapas.md)).
 

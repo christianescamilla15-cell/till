@@ -29,7 +29,9 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request
-from pydantic import BaseModel, Field
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, SecretStr
 
 from till import __version__, dinero
 from till.api.sesiones import Entorno, Sesiones, borrar_base
@@ -38,8 +40,9 @@ from till.devices import CorteDeEnergia, FallaNoSoportada, PanNoPermitido
 from till.fleet.muestra import correr_muestra
 from till.fleet.simulador import ParametrosFlota, simular
 from till.host import FallaEnlace
+from till.pin import PinInvalido
 from till.recon import cuadrar
-from till.red import CARGA_ESTANDAR, TARJETAS_DEMO, Red, construir_red
+from till.red import CARGA_ESTANDAR, PIN_DEMO, TARJETAS_DEMO, Red, construir_red
 from till.seguridad import enmascarar
 
 log = logging.getLogger("till.api")
@@ -61,6 +64,11 @@ def directorio_datos() -> Path:
 class OperacionEntrada(BaseModel):
     tipo: Literal["retiro", "deposito", "pago_credito", "remesa"]
     pan: str = Field(description="PAN de prueba (simula insertar la tarjeta); nunca se guarda")
+    pin: SecretStr | None = Field(
+        default=None,
+        description="PIN de prueba, de 4 a 12 dígitos (simula teclearlo): sale cifrado del teclado y nunca se guarda. "
+        "Sin él, el teclado agota su tiempo y la operación se cancela",
+    )
     monto_pesos: int | None = Field(default=None, gt=0, description="sólo retiro")
     billetes: dict[int, int] | None = Field(default=None, description="sólo ingresos: denominación -> cantidad")
     destino: str | None = Field(default=None, description="crédito (pago) o beneficiario (remesa)")
@@ -68,7 +76,7 @@ class OperacionEntrada(BaseModel):
 
 
 class FallaEntrada(BaseModel):
-    dispositivo: Literal["efectivo", "tarjeta", "impresora", "camara"]
+    dispositivo: Literal["efectivo", "tarjeta", "teclado", "impresora", "camara"]
     falla: str
     comando: str
     veces: int = Field(default=1, ge=1, le=100)
@@ -135,6 +143,12 @@ def cajero_o_404(red: Red, terminal: str):
     return red.cajeros[terminal]
 
 
+async def entrada_invalida(_: Request, exc: RequestValidationError) -> JSONResponse:
+    """El 422 de FastAPI sin el valor recibido: por omisión lo repite, y ahí vienen el número de tarjeta y el PIN."""
+    errores = [{k: v for k, v in e.items() if k in ("type", "loc", "msg")} for e in exc.errors()]
+    return JSONResponse({"detail": errores}, status_code=422)
+
+
 def _rutas() -> APIRouter:
     r = APIRouter()
 
@@ -157,7 +171,7 @@ def _rutas() -> APIRouter:
         """Lo que una UI necesita para armar formularios: tarjetas de prueba, comandos y fallas."""
         t = next(iter(red.cajeros.values()))
         return {
-            "tarjetas_de_prueba": [{"pan": pan, "enmascarado": enmascarar(pan), "cuenta": cta} for pan, cta, _ in TARJETAS_DEMO],
+            "tarjetas_de_prueba": [{"pan": pan, "enmascarado": enmascarar(pan), "cuenta": cta, "pin": PIN_DEMO} for pan, cta, _ in TARJETAS_DEMO],
             "creditos": list(red.host.creditos),
             "denominaciones": list(dinero.DENOMINACIONES_MXN),
             "carga_estandar": CARGA_ESTANDAR,
@@ -248,8 +262,8 @@ def _rutas() -> APIRouter:
             destino=entrada.destino,
         )
         try:
-            res = await c.operar(s, pan=entrada.pan)
-        except (SolicitudInvalida, PanNoPermitido) as e:
+            res = await c.operar(s, pan=entrada.pan, pin=entrada.pin.get_secret_value() if entrada.pin else None)
+        except (SolicitudInvalida, PanNoPermitido, PinInvalido) as e:
             raise HTTPException(422, str(e)) from e
         except CajeroFueraDeServicio as e:
             raise HTTPException(503, str(e)) from e
@@ -363,7 +377,7 @@ def _rutas() -> APIRouter:
     async def mensajes_iso(
         terminal: str | None = None, limite: int = Query(50, ge=1, le=500), red: Red = Depends(red_de)
     ) -> list[dict[str, Any]]:
-        """Últimos mensajes ISO 8583 entre los cajeros y el banco (PAN enmascarado, sin campo 55)."""
+        """Últimos mensajes ISO 8583 entre los cajeros y el banco (PAN enmascarado, sin campo 55 ni bloque de PIN)."""
         return red.traza.listar(terminal, limite=limite)
 
     @r.post("/host/eco/{terminal}", tags=["host"], responses=NO_EXISTE_CAJERO)
@@ -486,6 +500,7 @@ def crear_app(
         redoc_url=f"{prefijo}/redoc" if documentacion else None,
         openapi_url=f"{prefijo}/openapi.json",
     )
+    app.add_exception_handler(RequestValidationError, entrada_invalida)
     app.include_router(_rutas(), prefix=prefijo)
     return app
 

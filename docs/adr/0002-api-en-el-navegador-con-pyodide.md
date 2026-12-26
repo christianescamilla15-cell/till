@@ -29,7 +29,7 @@ el ancla también se llevaba `till/api/`).
 ## Consecuencias
 - Cada pestaña tiene su red completa; nada se pierde entre solicitudes; no hay estado del lado del servidor ni
   datos de visitantes que proteger.
-- Costo: la primera visita baja ~7 MB comprimidos (después quedan en caché) y el motor tarda unos segundos en
+- Costo: la primera visita baja unos 11 MB (medido el 26-dic-2026, ya con `cryptography`; después quedan en caché) y el motor tarda unos segundos en
   arrancar.
 - **El runtime publicado no es el que prueba el CI por omisión**: Pyodide trae Python 3.14 y su propia FastAPI.
   Por eso el CI tiene el job `motor`, que corre toda la suite con esas versiones y la prueba de humo

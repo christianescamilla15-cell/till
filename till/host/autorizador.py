@@ -10,7 +10,8 @@ banco:
 * una reversa repetida (0420 o 0421 con los mismos datos originales) se acusa
   de nuevo sin volver a abonar.
 
-Las tarjetas se registran por token: el host tampoco guarda el PAN en claro.
+Las tarjetas se registran por token: el host tampoco guarda el PAN en claro. El PIN lo revisa su bóveda de llaves
+(:mod:`till.host.boveda`); una 0200 repetida no gasta otro intento, porque regresa la respuesta original.
 
 El límite de retiro es por DÍA DE NEGOCIO del banco, en hora de la Ciudad de México (sin horario de verano
 desde 2022): el acumulado se reinicia a medianoche local, no a medianoche UTC. Una reversa que llega otro
@@ -28,7 +29,15 @@ from typing import Any
 
 from till import seguridad
 from till.host import iso
+from till.host.boveda import BovedaPin, VeredictoPin
 from till.host.iso import MTI, Respuesta
+
+RESPUESTA_POR_PIN = {
+    VeredictoPin.CORRECTO: Respuesta.APROBADA,
+    VeredictoPin.INCORRECTO: Respuesta.PIN_INCORRECTO,
+    VeredictoPin.BLOQUEADA: Respuesta.INTENTOS_DE_PIN,
+    VeredictoPin.ILEGIBLE: Respuesta.PIN_ILEGIBLE,
+}
 
 Llave = tuple[str, str, str]  # (terminal, STAN, fecha de transmisión)
 
@@ -72,11 +81,14 @@ class HostAutorizador:
         self,
         tokenizador: seguridad.Tokenizador | None = None,
         validar_criptograma: bool = True,
+        validar_pin: bool = True,
         latencia: float = 0.0,
         reloj: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
     ):
         self.tokenizador = tokenizador or seguridad.Tokenizador()
         self.validar_criptograma = validar_criptograma
+        self.validar_pin = validar_pin
+        self.boveda = BovedaPin()
         self.latencia = latencia
         self.reloj = reloj
         self.cuentas: dict[str, CuentaHost] = {}
@@ -94,9 +106,11 @@ class HostAutorizador:
         self.cuentas[id_] = c
         return c
 
-    def alta_tarjeta(self, pan: str, cuenta: str) -> str:
+    def alta_tarjeta(self, pan: str, cuenta: str, pin: str | None = None) -> str:
         token = self.tokenizador.token(pan)
         self.tarjetas[token] = cuenta
+        if pin is not None:
+            self.boveda.alta_pin(token, pan, pin)
         return token
 
     def alta_credito(self, id_: str, adeudo: int) -> None:
@@ -150,6 +164,8 @@ class HostAutorizador:
             codigo = Respuesta.TARJETA_INVALIDA
         elif self.validar_criptograma and not self._criptograma_valido(m, monto):
             codigo = Respuesta.NO_HONRAR
+        elif self.validar_pin and (por_pin := self._revisar_pin(m, token)) != Respuesta.APROBADA:
+            codigo = por_pin
         else:
             c = self.cuentas[cuenta]
             if tipo == "retiro":
@@ -204,6 +220,11 @@ class HostAutorizador:
             return False
         esperado = seguridad.arqc(seguridad.llave_tarjeta(m["2"]), monto, m["11"], m["41"], atc)
         return recibido == esperado
+
+    def _revisar_pin(self, m: dict[str, str], token: str) -> str:
+        if "52" not in m or "62" not in m:
+            return Respuesta.TRANSACCION_INVALIDA  # en cajero no hay operación sin PIN
+        return RESPUESTA_POR_PIN[self.boveda.verificar(token, m["2"], m["52"], m["62"])]
 
     # -- 0420 / 0421 --------------------------------------------------------------
     def _reversa(self, m: dict[str, str]) -> dict[str, str]:

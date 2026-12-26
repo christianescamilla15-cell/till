@@ -1169,7 +1169,7 @@
           "host"
         ],
         "summary": "Mensajes Iso",
-        "description": "Últimos mensajes ISO 8583 entre los cajeros y el banco (PAN enmascarado, sin campo 55).",
+        "description": "Últimos mensajes ISO 8583 entre los cajeros y el banco (PAN enmascarado, sin campo 55 ni bloque de PIN).",
         "operationId": "mensajes_iso_iso_mensajes_get",
         "parameters": [
           {
@@ -1773,6 +1773,7 @@
             "enum": [
               "efectivo",
               "tarjeta",
+              "teclado",
               "impresora",
               "camara"
             ],
@@ -1875,6 +1876,20 @@
             "type": "string",
             "title": "Pan",
             "description": "PAN de prueba (simula insertar la tarjeta); nunca se guarda"
+          },
+          "pin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pin",
+            "description": "PIN de prueba, de 4 a 12 dígitos (simula teclearlo): sale cifrado del teclado y nunca se guarda. Sin él, el teclado agota su tiempo y la operación se cancela"
           },
           "monto_pesos": {
             "anyOf": [

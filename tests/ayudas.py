@@ -6,7 +6,7 @@ import glob
 
 from till.devices import CorteDeEnergia
 from till.recon import cuadrar
-from till.red import TARJETAS_DEMO, reabrir
+from till.red import PIN_DEMO, TARJETAS_DEMO, reabrir
 
 T = "TILL0001"
 PAN = "4111111111111111"
@@ -16,7 +16,7 @@ CUENTA = "CTA-0001"
 async def operar_con_reinicio(red, solicitud, pan=PAN):
     """Ejecuta la operación; si hay corte de energía, reinicia el proceso y recupera."""
     try:
-        r = await red.cajero(T).operar(solicitud, pan=pan)
+        r = await red.cajero(T).operar(solicitud, pan=pan, pin=PIN_DEMO)
         return red, r, None
     except CorteDeEnergia:
         red = reabrir(red)

@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from till.api.app import crear_app, directorio_datos
+from till.red import PIN_DEMO
 
 T = "TILL0001"
 PAN = "4111111111111111"
@@ -31,9 +32,9 @@ def test_sesiones_aisladas(web):
     web.post(f"/api/cajeros/{T}/fallas", headers=a,
              json={"dispositivo": "efectivo", "falla": "atasco", "comando": "CashDispenser.Dispense"})
     rb = web.post(f"/api/cajeros/{T}/operaciones", headers=b | {"Idempotency-Key": "1"},
-                  json={"tipo": "retiro", "pan": PAN, "monto_pesos": 500}).json()
+                  json={"tipo": "retiro", "pan": PAN, "pin": PIN_DEMO, "monto_pesos": 500}).json()
     ra = web.post(f"/api/cajeros/{T}/operaciones", headers=a | {"Idempotency-Key": "1"},
-                  json={"tipo": "retiro", "pan": PAN, "monto_pesos": 500}).json()
+                  json={"tipo": "retiro", "pan": PAN, "pin": PIN_DEMO, "monto_pesos": 500}).json()
     assert rb["estado"] == "CONFIRMADA"  # la falla que armó «a» no le toca a «b»
     assert ra["estado"] == "REVERTIDA"
     assert web.get("/api/host/resumen", headers=b).json()["cuentas"]["CTA-0001"] == 4_950_000
@@ -52,7 +53,7 @@ def test_sesion_invalida_y_tope_de_sesiones(web):
 def test_tablero_y_detalle_con_mensajes_y_comprobante(web):
     s = _s("sesion-tablero")
     r = web.post(f"/api/cajeros/{T}/operaciones", headers=s | {"Idempotency-Key": "t"},
-                 json={"tipo": "retiro", "pan": PAN, "monto_pesos": 2500}).json()
+                 json={"tipo": "retiro", "pan": PAN, "pin": PIN_DEMO, "monto_pesos": 2500}).json()
     tab = web.get(f"/api/cajeros/{T}/tablero", headers=s).json()
     assert tab["ultima_operacion"] == r["tx_id"] and tab["libro"]["verificacion"]["balanceado"]
     assert tab["banco"]["cuentas"]["CTA-0001"] == 4_750_000
@@ -68,7 +69,7 @@ def test_reversa_con_enlace_caido_se_reintenta_respetando_la_espera(web):
     assert web.post("/api/enlace/fallas", headers=s, json={"falla": "host_caido", "veces": 3}).status_code == 200
     assert len(web.get("/api/enlace/fallas", headers=s).json()["pendientes"]) == 1
     r = web.post(f"/api/cajeros/{T}/operaciones", headers=s | {"Idempotency-Key": "e"},
-                 json={"tipo": "retiro", "pan": PAN, "monto_pesos": 500}).json()
+                 json={"tipo": "retiro", "pan": PAN, "pin": PIN_DEMO, "monto_pesos": 500}).json()
     assert r["estado"] == "EN_REVERSA" and r["reversa_pendiente"]
     # Recién falló el primer aviso: con respetar_espera todavía no toca reintentar.
     assert web.post("/api/reversas/drenar?respetar_espera=true", headers=s).json()["intentadas"] == 0
@@ -91,9 +92,9 @@ def test_destino_fuera_del_campo_103_se_rechaza_antes_de_operar(web):
     s = _s("sesion-destino")
     for destino in ("Ana López", "X" * 29):
         r = web.post(f"/api/cajeros/{T}/operaciones", headers=s | {"Idempotency-Key": f"r-{len(destino)}"},
-                     json={"tipo": "remesa", "pan": PAN, "billetes": {"200": 3}, "destino": destino})
+                     json={"tipo": "remesa", "pan": PAN, "pin": PIN_DEMO, "billetes": {"200": 3}, "destino": destino})
         assert r.status_code == 422 and "campo 103" in r.json()["detail"]
     assert web.get(f"/api/cajeros/{T}/tablero", headers=s).json()["ultima_operacion"] is None  # nada empezó
     ok = web.post(f"/api/cajeros/{T}/operaciones", headers=s | {"Idempotency-Key": "r-ok"},
-                  json={"tipo": "remesa", "pan": PAN, "billetes": {"200": 3}, "destino": "Ana Lopez"}).json()
+                  json={"tipo": "remesa", "pan": PAN, "pin": PIN_DEMO, "billetes": {"200": 3}, "destino": "Ana Lopez"}).json()
     assert ok["estado"] == "CONFIRMADA" and ok["autorizacion"]

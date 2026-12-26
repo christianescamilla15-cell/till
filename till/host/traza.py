@@ -5,8 +5,8 @@ que pasó en su lugar: tiempo agotado, host caído, corte de energía). Sirve pa
 que una persona *vea* el diálogo con el banco; no es la bitácora transaccional
 (ésa es la base SQLite) y vive sólo en memoria, con un tope de entradas.
 
-Nada sensible entra a la traza: el PAN se guarda enmascarado (6+4) y el campo 55
-(datos del chip) se descarta, con :func:`till.host.iso.sin_datos_sensibles`.
+Nada sensible entra a la traza: el PAN se guarda enmascarado (6+4) y los campos 55
+(datos del chip) y 52 (bloque de PIN) se descartan, con :func:`till.host.iso.sin_datos_sensibles`.
 """
 
 from __future__ import annotations

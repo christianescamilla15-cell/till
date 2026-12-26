@@ -66,6 +66,8 @@ class ClienteHost:
         pan: str,
         campo55: str,
         destino: str | None = None,
+        bloque_pin: str | None = None,
+        ksn: str | None = None,
     ) -> dict[str, str]:
         h12, f13 = iso.campos_12_13(momento)
         msg = {
@@ -85,6 +87,8 @@ class ClienteHost:
             "49": iso.MONEDA_MXN,
             "55": campo55,
         }
+        if bloque_pin and ksn:
+            msg["52"], msg["62"] = bloque_pin, ksn
         if destino:
             msg["103"] = destino[:28]
         return msg
