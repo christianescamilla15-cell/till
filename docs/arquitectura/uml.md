@@ -57,6 +57,7 @@ sequenceDiagram
     participant M as Máquina de estados<br/>(core/maquina.py)
     participant B as Bitácora<br/>(SQLite WAL)
     participant L as Lector EMV
+    participant T as Teclado cifrador
     participant R as Reciclador
     participant H as Banco<br/>(ISO 8583)
     participant LM as Libro mayor
@@ -68,10 +69,14 @@ sequenceDiagram
     M->>B: crear operación · INICIADA
     M->>L: CardReader.ReadRawData
     L-->>M: token + PAN enmascarado (el PAN sólo vive en la sesión)
+    M->>T: Keyboard.PinEntry
+    T-->>M: PIN completo (cuántos dígitos, no cuáles)
     M->>R: CashDispenser.Denominate(170000)
     R-->>M: mezcla {1000:1, 500:1, 200:1}
     M->>L: CardReader.GenerateAC (monto, STAN)
     L-->>M: campo 55 (ARQC, ATC)
+    M->>T: PinPad.GetPinBlock
+    T-->>M: campo 52 (bloque cifrado) y 62 (número de llave)
     M->>B: AUTORIZANDO con STAN, fecha y RRN (escritura anticipada)
     M->>H: 0200
     H-->>M: 0210 · 00 · autorización · saldo

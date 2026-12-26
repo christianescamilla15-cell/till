@@ -130,12 +130,27 @@ Playwright citado en A9.
 | # | Regla | Pruebas |
 |---|---|---|
 | P1 | El PAN nunca se persiste (ni en la base ni en su WAL): sólo token con llave y enmascarado | `tests/test_fallas.py::test_retiro_con_falla`, `tests/test_dispositivos.py::test_lector_tokeniza_y_olvida_pan` |
-| P2 | Lo que se muestra o se traza lleva el PAN enmascarado 6+4 y sin datos del chip (campo 55) | `tests/test_traza.py::test_retiro_deja_0200_y_0210_sin_pan_ni_chip`, `tests/test_host.py::test_codificacion_ida_y_vuelta` |
+| P2 | Lo que se muestra o se traza lleva el PAN enmascarado 6+4 y sin datos del chip (campo 55) ni bloque de PIN (campo 52) | `tests/test_traza.py::test_retiro_deja_0200_y_0210_sin_pan_ni_chip`, `tests/test_host.py::test_codificacion_ida_y_vuelta` |
 | P3 | El token es determinista para un PAN y depende de la llave | `tests/test_dispositivos.py::test_el_token_es_determinista_y_depende_de_la_llave` |
 | P4 | La impresora se niega a imprimir algo que parezca un PAN completo | `tests/test_dispositivos.py::test_impresora_rechaza_pan_en_claro_y_camara_stub` |
 | P5 | Ninguna respuesta de la API ni del motor del navegador trae el PAN en claro | `tests/test_api_web.py::test_tablero_y_detalle_con_mensajes_y_comprobante`, `tests/test_motor_puente.py::test_el_puente_arranca_la_app_y_atiende_un_retiro_completo` |
 
-## 11. Cuadre de fin de día · `till/recon/cuadre.py`
+## 11. PIN · `till/pin.py`, `till/devices/teclado.py`, `till/host/boveda.py`
+
+| # | Regla | Pruebas |
+|---|---|---|
+| N1 | Las llaves (AES DUKPT) y el bloque de PIN (formato 4) son los del estándar: coinciden con sus vectores publicados | `tests/test_pin.py::test_la_llave_inicial_es_la_del_estandar`, `tests/test_pin.py::test_el_teclado_y_el_banco_sacan_las_llaves_del_estandar`, `tests/test_pin.py::test_el_bloque_de_pin_es_el_del_estandar`, `tests/test_pin.py::test_contadores_altos_segun_el_estandar` |
+| N2 | Cada operación usa una llave nueva; el teclado la olvida al usarla y con lo que le queda no se recuperan las anteriores | `tests/test_pin.py::test_lo_que_queda_en_el_teclado_no_recupera_llaves_usadas`, `tests/test_pin.py::test_el_mismo_pin_nunca_da_el_mismo_bloque` |
+| N3 | En cualquier punto de su vida, el teclado y el banco sacan la misma llave; los contadores que el estándar no permite se saltan | `tests/test_pin.py::test_en_cualquier_punto_el_banco_calcula_la_llave_que_sigue`, `tests/test_pin.py::test_el_teclado_salta_los_contadores_que_el_estandar_no_permite` |
+| N4 | Un teclado que agotó sus llaves se detiene; el cliente recupera su efectivo | `tests/test_pin.py::test_al_agotar_sus_llaves_el_teclado_se_detiene`, `tests/test_pin.py::test_si_el_teclado_agota_sus_llaves_el_deposito_se_devuelve` |
+| N5 | Un bloque sólo abre con su tarjeta y su llave; alterado, no abre | `tests/test_pin.py::test_cualquier_pin_y_tarjeta_van_y_vuelven`, `tests/test_pin.py::test_un_bloque_no_sirve_con_otra_tarjeta_ni_con_otra_llave_ni_alterado` |
+| N6 | El PIN tiene de 4 a 12 dígitos; ningún mensaje de error repite el PIN ni la tarjeta | `tests/test_pin.py::test_un_pin_mal_formado_se_rechaza_sin_repetirlo`, `tests/test_pin.py::test_un_error_de_la_api_no_repite_la_tarjeta_ni_el_pin` |
+| N7 | Sin PIN no hay operación: el cajero la cancela antes de contar billetes o hablar con el banco, y el banco contesta 12 | `tests/test_pin.py::test_sin_pin_se_cancela_antes_de_contar_billetes_o_hablar_con_el_banco`, `tests/test_pin.py::test_el_banco_no_acepta_una_operacion_sin_pin` |
+| N8 | PIN equivocado: 55 y no se mueve dinero; al tercero seguido la tarjeta se bloquea (75); uno correcto borra la cuenta | `tests/test_pin.py::test_el_pin_correcto_autoriza_y_viaja_cifrado`, `tests/test_pin.py::test_un_pin_equivocado_se_rechaza_con_55_sin_mover_dinero`, `tests/test_pin.py::test_al_tercer_pin_equivocado_la_tarjeta_queda_bloqueada`, `tests/test_pin.py::test_un_pin_correcto_borra_los_intentos_anteriores`, `e2e/retiro.e2e.js::PIN: con el teclado del equipo, tres equivocados bloquean la tarjeta y las demás siguen` |
+| N9 | Una 0200 repetida no gasta otro intento; un bloque copiado no autoriza otra operación | `tests/test_pin.py::test_una_solicitud_repetida_no_gasta_otro_intento`, `tests/test_pin.py::test_un_bloque_copiado_no_autoriza_otra_operacion` |
+| N10 | El PIN no queda en la base, la traza ni los eventos; un corte de energía lo borra del teclado y al reiniciar no se repiten llaves | `tests/test_pin.py::test_el_pin_no_queda_en_la_base_ni_en_la_traza_ni_en_los_eventos`, `tests/test_pin.py::test_un_corte_de_energia_borra_el_pin_del_teclado`, `tests/test_pin.py::test_al_reiniciar_el_cajero_el_teclado_no_repite_llaves` |
+
+## 12. Cuadre de fin de día · `till/recon/cuadre.py`
 
 | # | Regla | Pruebas |
 |---|---|---|
@@ -147,14 +162,14 @@ Playwright citado en A9.
 | C6 | No se cuadra un cajero apagado (503) | `tests/test_maquinas_de_estado.py::test_el_cuadre_de_un_cajero_apagado_da_503` |
 | C7 | Un día completo coincide con el oráculo golden, por fila y en cifras control; una fila alterada se detecta | `tests/test_paridad_golden.py::test_paridad_del_dia_contra_el_lote_golden`, `tests/test_paridad_golden.py::test_cifras_control_del_dia`, `tests/test_paridad_golden.py::test_control_negativo_una_fila_alterada_se_detecta`, `tests/test_paridad_golden.py::test_control_negativo_filas_que_faltan_o_sobran` |
 
-## 12. Comprobante · `till/core/maquina.py`
+## 13. Comprobante · `till/core/maquina.py`
 
 | # | Regla | Pruebas |
 |---|---|---|
 | K1 | El comprobante queda ligado a su operación y sin PAN completo | `tests/test_traza.py::test_comprobante_ligado_a_su_operacion` |
 | K2 | La remesa imprime su clave de cobro; el efectivo retenido imprime su folio de aclaración | `tests/test_traza.py::test_comprobante_de_remesa_con_clave_y_de_retenido_con_aclaracion` |
 
-## 13. Flota · `till/fleet/`
+## 14. Flota · `till/fleet/`
 
 | # | Regla | Pruebas |
 |---|---|---|
@@ -163,7 +178,7 @@ Playwright citado en A9.
 | FL3 | De 1 a 15 000 cajeros | `tests/test_flota.py::test_flota_valida_parametros`, `tests/test_bordes.py::test_la_api_rechaza_entradas_fuera_de_rango_con_422_sin_operar` |
 | FL4 | La muestra de alta fidelidad (máquina de estados real con fallas al azar) cuadra en todos los cajeros | `tests/test_flota.py::test_muestra_de_alta_fidelidad_cuadra` |
 
-## 14. API, demo y motor · `till/api/`, `api/index.py`, `web/src/motor/`
+## 15. API, demo y motor · `till/api/`, `api/index.py`, `web/src/motor/`
 
 | # | Regla | Pruebas |
 |---|---|---|

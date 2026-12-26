@@ -26,9 +26,11 @@ const CDN = `https://cdn.jsdelivr.net/pyodide/v${VERSION}/full/`
 // tzdata: el navegador no trae la base de zonas horarias del sistema; sin ella ZoneInfo('America/Mexico_City') no
 // existe en el motor y los campos 12/13 de ISO 8583 (hora y fecha locales) saldrían en UTC (lo detectó
 // scripts/humo_motor.mjs).
+// cryptography (OpenSSL) cifra el PIN; cffi, pycparser y six son sus dependencias. Suma unos 2.4 MB a la primera visita.
 const PAQUETES = [
   'fastapi', 'starlette', 'anyio', 'sniffio', 'idna', 'pydantic', 'pydantic-core', 'annotated-types',
   'annotated-doc', 'typing-extensions', 'typing-inspection', 'tzdata',
+  'cryptography', 'cffi', 'pycparser', 'six',
 ]
 const FUERA = { // paquetes puros de PyPI, fijados por versión y hash
   pyiso8583: {
@@ -112,7 +114,7 @@ const till = {
 }
 // Si falta algo esencial (p. ej. una regla de .vercelignore que se lleve till/api/), mejor fallar el build
 // que publicar un motor que no arranca.
-for (const m of ['till/__init__.py', 'till/api/app.py', 'till/api/sesiones.py', 'till/red.py']) {
+for (const m of ['till/__init__.py', 'till/api/app.py', 'till/api/sesiones.py', 'till/red.py', 'till/pin.py']) {
   if (!(m in till.archivos)) throw new Error(`motor: falta ${m} en el código de Till`)
 }
 await writeFile(join(MOTOR, 'till.json'), JSON.stringify(till))

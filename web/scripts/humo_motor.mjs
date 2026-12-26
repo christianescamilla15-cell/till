@@ -17,6 +17,7 @@ const WEB = join(dirname(fileURLToPath(import.meta.url)), '..')
 const ORIGEN = process.argv[2] === 'dist' ? join(WEB, 'dist') : join(WEB, 'public')
 const MOTOR = join(ORIGEN, 'motor')
 const PAN = '4111111111111111'
+const PIN = '1234' // el de todas las tarjetas de prueba (till/red.py)
 const pasos = []
 const paso = (m) => { pasos.push(m); console.log('·', m) }
 
@@ -66,7 +67,7 @@ try {
   assert.equal(catalogo.datos.tarjetas_de_prueba.length, 4)
   paso('GET /api/catalogo → 200 · 4 tarjetas de prueba')
 
-  const r = await api('POST', '/cajeros/TILL0001/operaciones', { tipo: 'retiro', pan: PAN, monto_pesos: 2500 },
+  const r = await api('POST', '/cajeros/TILL0001/operaciones', { tipo: 'retiro', pan: PAN, pin: PIN, monto_pesos: 2500 },
     { 'Idempotency-Key': 'humo-1' })
   assert.equal(r.estado, 200, r.texto)
   assert.equal(r.datos.estado, 'CONFIRMADA')
@@ -74,7 +75,7 @@ try {
   assert.equal(r.datos.enmascarado, '411111******1111')
   paso(`POST retiro de $2,500 → ${r.datos.estado}, entregado ${r.datos.entregado_texto}`)
 
-  const repetida = await api('POST', '/cajeros/TILL0001/operaciones', { tipo: 'retiro', pan: PAN, monto_pesos: 2500 },
+  const repetida = await api('POST', '/cajeros/TILL0001/operaciones', { tipo: 'retiro', pan: PAN, pin: PIN, monto_pesos: 2500 },
     { 'Idempotency-Key': 'humo-1' })
   assert.equal(repetida.datos.tx_id, r.datos.tx_id)
   assert.equal(repetida.datos.repetida, true)
@@ -86,14 +87,22 @@ try {
   assert.equal(d.datos.mensajes[0].respuesta['39'], '00')
   assert.match(d.datos.comprobante, /MONTO \$2,500\.00/)
   assert.ok(!d.texto.includes(PAN), 'el PAN en claro salió del motor')
-  paso('detalle: 0200 → 0210 aprobada, comprobante impreso y sin PAN en claro')
+  assert.ok(!('52' in d.datos.mensajes[0].solicitud), 'el bloque de PIN quedó en la traza')
+  assert.match(d.datos.mensajes[0].solicitud['62'], /00000001$/)
+  paso('detalle: 0200 → 0210 aprobada, comprobante impreso, sin PAN en claro y sin el PIN cifrado en la traza')
+
+  const equivocado = await api('POST', '/cajeros/TILL0001/operaciones', { tipo: 'retiro', pan: PAN, pin: '9999', monto_pesos: 100 },
+    { 'Idempotency-Key': 'humo-pin' })
+  assert.equal(equivocado.datos.respuesta, '55', equivocado.texto)
+  assert.equal(equivocado.datos.entregado, 0)
+  paso('PIN equivocado → 55 y no se entrega efectivo')
 
   const cuadre = await api('GET', '/cajeros/TILL0001/cuadre')
   assert.equal(cuadre.estado, 200, cuadre.texto)
   assert.equal(cuadre.datos.estado, 'CUADRA', JSON.stringify(cuadre.datos.observaciones))
   paso('cuadre a tres bandas → CUADRA')
 
-  const invalida = await api('POST', '/cajeros/TILL0001/operaciones', { tipo: 'retiro', pan: '4242424242424241', monto_pesos: 100 },
+  const invalida = await api('POST', '/cajeros/TILL0001/operaciones', { tipo: 'retiro', pan: '4242424242424241', pin: PIN, monto_pesos: 100 },
     { 'Idempotency-Key': 'humo-2' })
   assert.equal(invalida.estado, 422, invalida.texto)
   const inexistente = await api('GET', '/cajeros/NOEXISTE')

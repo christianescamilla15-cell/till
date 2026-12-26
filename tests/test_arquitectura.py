@@ -1,6 +1,6 @@
 """Pruebas de arquitectura: quién puede importar a quién.
 
-* Capas del núcleo, de abajo hacia arriba: dinero/seguridad/db → dispositivos y libro mayor → host ISO 8583
+* Capas del núcleo, de abajo hacia arriba: dinero/pin/seguridad/db → dispositivos y libro mayor → host ISO 8583
   → máquina de estados (core) → cuadre (recon) → armado de la red (red) → flota → API. Nadie importa a una
   capa superior.
 * El dominio no conoce la API ni el transporte web: FastAPI, Starlette, Pydantic, uvicorn y httpx sólo
@@ -24,6 +24,7 @@ TILL = RAIZ / "till"
 CAPAS: dict[str, int] = {
     "till": 0,  # sólo __version__
     "till.dinero": 0,
+    "till.pin": 0,
     "till.seguridad": 0,
     "till.db": 0,
     "till.devices": 1,
@@ -120,7 +121,7 @@ def _paquetes_del_motor() -> set[str]:
 
 def test_todo_lo_que_importa_till_existe_en_el_motor_de_la_demo():
     motor = _paquetes_del_motor()
-    assert {"fastapi", "pydantic", "iso8583", "tzdata"} <= motor
+    assert {"fastapi", "pydantic", "iso8583", "tzdata", "cryptography"} <= motor
     faltan = {}
     for archivo in ARCHIVOS + [RAIZ / "web" / "src" / "motor" / "puente.py"]:
         for m in _importaciones(archivo):

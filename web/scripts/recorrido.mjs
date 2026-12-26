@@ -69,8 +69,15 @@ const captura = async (page, nombre, selector = null) => {
   else await page.screenshot({ path: ruta, fullPage: false })
   paso(`captura ${nombre}`)
 }
+async function teclearPin(page, continuar = 'Continuar') {
+  await page.waitForSelector('.pantalla[data-pantalla="pin"]')
+  await page.keyboard.type('1234') // también se puede con los botones; aquí se prueba el teclado del equipo
+  await boton(page, continuar).click()
+  await page.waitForSelector('.pantalla[data-pantalla="menu"]')
+}
 async function retiro(page, monto) {
   await boton(page, 'Acercar tarjeta de prueba').click()
+  await teclearPin(page)
   await boton(page, 'Retirar efectivo').click()
   await boton(page, monto).click()
   await boton(page, 'Confirmar').click()
@@ -97,13 +104,16 @@ try {
   // 1. Retiro exitoso, con teclado hasta el menú
   await page.focus('.lector .boton-primario')
   await page.keyboard.press('Enter')
+  await page.waitForSelector('.pantalla[data-pantalla="pin"]')
+  await page.keyboard.type('1234')
+  await page.keyboard.press('Enter')
   await page.waitForSelector('.pantalla[data-pantalla="menu"]')
   const foco = await page.evaluate(() => document.activeElement?.className)
   if (!String(foco).includes('p-saludo')) problemas.push(`[teclado] el foco no fue al título de la pantalla: ${foco}`)
   await page.keyboard.press('Tab')
   await page.keyboard.press('Enter') // «Retirar efectivo» es la primera opción
   await page.waitForSelector('.pantalla[data-pantalla="monto"]')
-  paso('teclado: Enter en el lector → menú (foco en el título) → Tab + Enter → monto')
+  paso('teclado: Enter en el lector → PIN + Enter → menú (foco en el título) → Tab + Enter → monto')
   await boton(page, '$2,500').click()
   await boton(page, 'Confirmar').click()
   await esperarTexto(page, 'Toma tu efectivo')
@@ -171,6 +181,7 @@ try {
   await page.waitForSelector('.pantalla[data-pantalla="reposo"]')
   const meter = async (d, n) => { for (let k = 0; k < n; k++) await page.locator(`button[aria-label="Agregar un billete de ${d}"]`).click() }
   await boton(page, 'Acercar tarjeta de prueba').click()
+  await teclearPin(page)
   await boton(page, 'Depositar').click()
   await meter('$500', 2)
   await boton(page, 'Continuar').click()
@@ -178,6 +189,7 @@ try {
   await esperarTexto(page, 'Depositamos $1,000.00 en tu cuenta')
   await boton(page, 'Ver comprobante').click()
   await boton(page, 'Otra operación').click()
+  await teclearPin(page)
   await boton(page, 'Pagar mi crédito').click()
   await meter('$1,000', 1)
   await boton(page, 'Continuar').click()
@@ -186,6 +198,7 @@ try {
   await esperarTexto(page, '$11,000.00') // el adeudo del crédito bajó en los libros
   await boton(page, 'Ver comprobante').click()
   await boton(page, 'Otra operación').click()
+  await teclearPin(page)
   await boton(page, 'Enviar dinero').click()
   await page.type('#beneficiario', 'Ana López')
   const beneficiario = await page.$eval('#beneficiario', (x) => x.value)
@@ -226,6 +239,7 @@ try {
   await boton(page, 'EN').click()
   await esperarTexto(page, 'A teller that never loses a peso')
   await boton(page, 'Tap test card').click()
+  await teclearPin(page, 'Continue')
   await page.waitForSelector('.pantalla[data-pantalla="menu"]')
   await page.evaluate(() => window.scrollTo(0, document.querySelector('.zonas').offsetTop - 70))
   await captura(page, '09-ingles.png')
@@ -237,6 +251,7 @@ try {
   await esperarMotor(movil, 'celular')
   await movil.waitForSelector('.pantalla[data-pantalla="reposo"]')
   await boton(movil, 'Acercar tarjeta de prueba').click()
+  await teclearPin(movil)
   await movil.waitForSelector('.pantalla[data-pantalla="menu"]')
   const desborde = await movil.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   if (desborde > 0) problemas.push(`[celular] desborde horizontal de ${desborde}px`)

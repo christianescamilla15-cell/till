@@ -21,7 +21,7 @@ MOMENTO = datetime(2026, 11, 17, 18, 30, 0, tzinfo=timezone.utc)
 
 
 def _host():
-    h = HostAutorizador()
+    h = HostAutorizador(validar_pin=False)  # aquí se prueba el protocolo; el PIN, en test_pin.py
     h.alta_cuenta("CTA-1", dinero.pesos(10_000), limite_retiro_diario=dinero.pesos(9_000))
     h.alta_tarjeta(PAN, "CTA-1")
     h.alta_credito("CRED-1", dinero.pesos(3_000))

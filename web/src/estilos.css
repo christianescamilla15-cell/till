@@ -205,6 +205,13 @@ h4 { font-size: 14px; font-weight: 600; margin: 14px 0 6px; }
 .p-boton:hover:not(:disabled) { border-color: #7f9cbb; }
 .p-boton:disabled { opacity: 0.45; cursor: not-allowed; }
 .p-acciones { display: grid; gap: 2.6cqi; margin-top: auto; padding-top: 4cqi; }
+/* teclado cifrador: 3 × 4 y un punto por dígito */
+.p-pin { display: flex; flex-wrap: wrap; justify-content: center; gap: 3.4cqi; min-height: max(18px, 4.4cqi); margin: 2cqi 0 5cqi; }
+.p-pin-punto { width: max(16px, 4.2cqi); height: max(16px, 4.2cqi); border-radius: 50%; border: 2px solid var(--p-boton-borde); }
+.p-pin-lleno { background: var(--p-marca); border-color: var(--p-marca); }
+.p-teclado { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.6cqi; margin-bottom: 4cqi; }
+.p-teclado .p-boton { min-height: max(48px, 15cqi); padding: 0 1cqi; font-size: max(20px, 6cqi); font-variant-numeric: tabular-nums; }
+.p-teclado .p-tecla-texto { font-size: max(14px, 3.9cqi); }
 .p-otro { display: grid; gap: 1.6cqi; margin-bottom: 2cqi; }
 .p-etiqueta { font-size: max(14px, 3.7cqi); font-weight: 500; color: var(--p-texto); }
 .p-fila { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2cqi; }

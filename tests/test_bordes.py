@@ -10,7 +10,7 @@ from till import dinero
 from till.api.app import crear_app
 from till.core import Estado, Solicitud, SolicitudInvalida
 from till.host import iso
-from till.red import construir_red
+from till.red import PIN_DEMO, construir_red
 
 from ayudas import CUENTA, PAN, T, invariantes
 
@@ -44,7 +44,7 @@ BILLETES_INVALIDOS = [
 @pytest.mark.parametrize("billetes", [b for _, b in BILLETES_INVALIDOS], ids=[n for n, _ in BILLETES_INVALIDOS])
 def test_ingreso_con_billetes_invalidos_se_rechaza_sin_empezar(red, correr, billetes):
     with pytest.raises(SolicitudInvalida):
-        correr(red.cajero(T).operar(Solicitud("deposito", "op-1", billetes=billetes), pan=PAN))
+        correr(red.cajero(T).operar(Solicitud("deposito", "op-1", billetes=billetes), pan=PAN, pin=PIN_DEMO))
     assert red.bitacora.listar(T) == []  # nada empezó: ni operación ni escrow
     assert red.hardware[T].reciclador.escrow == {}
 
@@ -52,18 +52,18 @@ def test_ingreso_con_billetes_invalidos_se_rechaza_sin_empezar(red, correr, bill
 def test_el_total_maximo_del_campo_4_si_se_acepta(red, correr):
     billetes = {1000: 9_999_999}  # 999,999,900,000 centavos: cabe en 12 dígitos
     assert dinero.valor(billetes) <= iso.MONTO_MAXIMO < dinero.valor({1000: 10_000_000})
-    r = correr(red.cajero(T).operar(Solicitud("deposito", "op-1", billetes=billetes), pan=PAN))
+    r = correr(red.cajero(T).operar(Solicitud("deposito", "op-1", billetes=billetes), pan=PAN, pin=PIN_DEMO))
     assert r.estado == Estado.CONFIRMADA and r.monto == dinero.valor(billetes)
 
 
 def test_deposito_que_no_cabe_en_el_campo_4_da_422_y_el_cajero_sigue_aceptando(web):
     s = {"X-Till-Sesion": "sesion-campo-4"}
     r = web.post(f"/api/cajeros/{T}/operaciones", headers=s | {"Idempotency-Key": "grande"},
-                 json={"tipo": "deposito", "pan": PAN, "billetes": {"1000": 10_000_000}})
+                 json={"tipo": "deposito", "pan": PAN, "pin": PIN_DEMO, "billetes": {"1000": 10_000_000}})
     assert r.status_code == 422 and "campo 4" in r.json()["detail"]
     assert web.get(f"/api/cajeros/{T}/tablero", headers=s).json()["ultima_operacion"] is None
     ok = web.post(f"/api/cajeros/{T}/operaciones", headers=s | {"Idempotency-Key": "normal"},
-                  json={"tipo": "deposito", "pan": PAN, "billetes": {"500": 2}}).json()
+                  json={"tipo": "deposito", "pan": PAN, "pin": PIN_DEMO, "billetes": {"500": 2}}).json()
     assert ok["estado"] == "CONFIRMADA" and ok["monto"] == dinero.pesos(1_000)
 
 
@@ -94,9 +94,9 @@ def test_llave_reutilizada_con_otra_solicitud_se_rechaza(tmp_path, correr, segun
 
     red = construir_red(tmp_path / "till.sqlite3", cajeros=2)
     saldo0 = red.host.saldo(CUENTA)
-    primera = correr(red.cajero(T).operar(_retiro(), pan=PAN))
+    primera = correr(red.cajero(T).operar(_retiro(), pan=PAN, pin=PIN_DEMO))
     with pytest.raises(LlaveReutilizada):
-        correr(red.cajero(terminal).operar(segunda(), pan=pan))
+        correr(red.cajero(terminal).operar(segunda(), pan=pan, pin=PIN_DEMO))
     assert [t["id"] for t in red.bitacora.listar()] == [primera.tx_id]
     assert red.host.saldo(CUENTA) == saldo0 - dinero.pesos(1_700)  # un solo cargo
     red.cerrar()
@@ -104,8 +104,8 @@ def test_llave_reutilizada_con_otra_solicitud_se_rechaza(tmp_path, correr, segun
 
 def test_ingreso_repetido_con_los_mismos_billetes_es_la_misma_operacion(red, correr):
     s = Solicitud("deposito", "dep-1", billetes={500: 2, 100: 3})
-    r1 = correr(red.cajero(T).operar(s, pan=PAN))
-    r2 = correr(red.cajero(T).operar(Solicitud("deposito", "dep-1", billetes={100: 3, 500: 2, 200: 0}), pan=PAN))
+    r1 = correr(red.cajero(T).operar(s, pan=PAN, pin=PIN_DEMO))
+    r2 = correr(red.cajero(T).operar(Solicitud("deposito", "dep-1", billetes={100: 3, 500: 2, 200: 0}), pan=PAN, pin=PIN_DEMO))
     assert r2.repetida and r2.tx_id == r1.tx_id  # mismo contenido aunque cambie el orden o haya ceros
 
 
@@ -116,7 +116,7 @@ def test_solicitudes_simultaneas_con_la_misma_llave_cobran_una_vez(red, correr, 
     saldo0 = red.host.saldo(CUENTA)
 
     async def todas():
-        return await asyncio.gather(*(red.cajero(T).operar(_retiro(), pan=PAN) for _ in range(veces)))
+        return await asyncio.gather(*(red.cajero(T).operar(_retiro(), pan=PAN, pin=PIN_DEMO) for _ in range(veces)))
 
     resultados = correr(todas())
     assert len({r.tx_id for r in resultados}) == 1
@@ -128,10 +128,10 @@ def test_solicitudes_simultaneas_con_la_misma_llave_cobran_una_vez(red, correr, 
 
 def test_llave_reutilizada_por_api_da_422(web):
     s = {"X-Till-Sesion": "sesion-llave", "Idempotency-Key": "k"}
-    ok = web.post(f"/api/cajeros/{T}/operaciones", headers=s, json={"tipo": "retiro", "pan": PAN, "monto_pesos": 500})
-    otra = web.post(f"/api/cajeros/{T}/operaciones", headers=s, json={"tipo": "retiro", "pan": PAN, "monto_pesos": 900})
+    ok = web.post(f"/api/cajeros/{T}/operaciones", headers=s, json={"tipo": "retiro", "pan": PAN, "pin": PIN_DEMO, "monto_pesos": 500})
+    otra = web.post(f"/api/cajeros/{T}/operaciones", headers=s, json={"tipo": "retiro", "pan": PAN, "pin": PIN_DEMO, "monto_pesos": 900})
     assert ok.status_code == 200 and otra.status_code == 422 and "ya se usó" in otra.json()["detail"]
-    misma = web.post(f"/api/cajeros/{T}/operaciones", headers=s, json={"tipo": "retiro", "pan": PAN, "monto_pesos": 500})
+    misma = web.post(f"/api/cajeros/{T}/operaciones", headers=s, json={"tipo": "retiro", "pan": PAN, "pin": PIN_DEMO, "monto_pesos": 500})
     assert misma.status_code == 200 and misma.json()["repetida"] and misma.json()["tx_id"] == ok.json()["tx_id"]
 
 
@@ -146,8 +146,8 @@ def test_operacion_que_espera_mientras_otra_apaga_el_cajero_no_empieza(red, corr
     red.hardware[T].reciclador.fallas.programar(Falla.CORTE_ENERGIA, "CashDispenser.Dispense")
 
     async def ambas():
-        return await asyncio.gather(red.cajero(T).operar(_retiro("a"), pan=PAN),
-                                    red.cajero(T).operar(_retiro("b"), pan=PAN), return_exceptions=True)
+        return await asyncio.gather(red.cajero(T).operar(_retiro("a"), pan=PAN, pin=PIN_DEMO),
+                                    red.cajero(T).operar(_retiro("b"), pan=PAN, pin=PIN_DEMO), return_exceptions=True)
 
     primera, segunda = correr(ambas())
     assert isinstance(primera, CorteDeEnergia)
@@ -165,7 +165,7 @@ class Banco:
         from till.host import ClienteHost, DatosTerminal, HostAutorizador, TransporteEnProceso
 
         self.momento = datetime(2026, 11, 24, 18, 0, tzinfo=timezone.utc)
-        self.host = HostAutorizador(reloj=lambda: self.momento)
+        self.host = HostAutorizador(validar_pin=False, reloj=lambda: self.momento)
         self.host.alta_cuenta("CTA-1", dinero.pesos(100_000), limite_retiro_diario=dinero.pesos(limite_pesos))
         self.host.alta_tarjeta(PAN, "CTA-1")
         self.cliente = ClienteHost(TransporteEnProceso(self.host))
@@ -269,9 +269,9 @@ def test_el_cajero_rechaza_con_61_sin_mover_efectivo(red, correr):
     pan = "4012888888881881"  # CTA-0003: saldo $250,000 y límite diario de $60,000 en la red de demostración
     c = red.cajero(T)
     for i, pesos in enumerate([40_000, 20_000]):  # 40 billetes de $1,000 es el máximo por entrega
-        assert correr(c.operar(Solicitud("retiro", f"l-{i}", monto=dinero.pesos(pesos)), pan=pan)).estado == Estado.CONFIRMADA
+        assert correr(c.operar(Solicitud("retiro", f"l-{i}", monto=dinero.pesos(pesos)), pan=pan, pin=PIN_DEMO)).estado == Estado.CONFIRMADA
     efectivo = red.hardware[T].reciclador.valor_total()
-    r = correr(c.operar(Solicitud("retiro", "l-3", monto=dinero.pesos(100)), pan=pan))
+    r = correr(c.operar(Solicitud("retiro", "l-3", monto=dinero.pesos(100)), pan=pan, pin=PIN_DEMO))
     assert r.estado == Estado.RECHAZADA and r.respuesta == "61" and r.entregado == 0
     assert red.hardware[T].reciclador.valor_total() == efectivo
     correr(invariantes(red))
@@ -348,7 +348,7 @@ def BaseDatos_(tmp_path):
 def test_cada_denominacion_mxn_se_acepta_en_deposito(red, correr, denominacion):
     casete = red.hardware[T].reciclador.casetes[denominacion]
     antes = casete.cantidad
-    r = correr(red.cajero(T).operar(Solicitud("deposito", "d", billetes={denominacion: 3}), pan=PAN))
+    r = correr(red.cajero(T).operar(Solicitud("deposito", "d", billetes={denominacion: 3}), pan=PAN, pin=PIN_DEMO))
     assert r.estado == Estado.CONFIRMADA and r.monto == dinero.pesos(denominacion * 3)
     assert casete.cantidad == antes + 3
     correr(invariantes(red))
@@ -358,7 +358,7 @@ def test_cada_denominacion_mxn_se_acepta_en_deposito(red, correr, denominacion):
                                             ({10: 2, 500: 1}, 500), ({2000: 1, 20: 3}, 60)],
                          ids=["10", "2000", "monedas", "10_y_500", "2000_y_20"])
 def test_billetes_que_no_son_mxn_se_devuelven(red, correr, billetes, monto):
-    r = correr(red.cajero(T).operar(Solicitud("deposito", "d", billetes=billetes), pan=PAN))
+    r = correr(red.cajero(T).operar(Solicitud("deposito", "d", billetes=billetes), pan=PAN, pin=PIN_DEMO))
     if monto is None:
         assert r.estado == Estado.CANCELADA and "ningún billete" in r.motivo
         assert red.host.operaciones == {}  # nunca se pidió autorización
@@ -379,7 +379,7 @@ def test_retiro_por_monto_y_denominaciones(tmp_path, correr, pesos, entrega):
     red = construir_red(tmp_path / "till.sqlite3", cajeros=1)
     pan = "4012888888881881"  # CTA-0003: saldo y límite holgados
     efectivo = red.hardware[T].reciclador.valor_total()
-    r = correr(red.cajero(T).operar(Solicitud("retiro", "r", monto=dinero.pesos(pesos)), pan=pan))
+    r = correr(red.cajero(T).operar(Solicitud("retiro", "r", monto=dinero.pesos(pesos)), pan=pan, pin=PIN_DEMO))
     if entrega:
         assert r.estado == Estado.CONFIRMADA and r.entregado == dinero.pesos(pesos)
         mezcla = red.bitacora.obtener(r.tx_id)["mezcla"]
@@ -411,7 +411,7 @@ def test_la_espera_entre_reintentos_es_exponencial_con_tope(red, correr):
     red.hardware[T].reciclador.fallas.programar(Falla.ATASCO, "CashDispenser.Dispense")
     red.transporte.programar(FallaEnlace.HOST_CAIDO, "0420")
     red.transporte.programar(FallaEnlace.HOST_CAIDO, "0421", veces=5)
-    r = correr(red.cajero(T).operar(Solicitud("retiro", "a", monto=dinero.pesos(500)), pan=PAN))
+    r = correr(red.cajero(T).operar(Solicitud("retiro", "a", monto=dinero.pesos(500)), pan=PAN, pin=PIN_DEMO))
     esperas = []
     for _ in range(6):
         rev = red.bitacora.reversa_de(r.tx_id)
@@ -434,7 +434,7 @@ def test_respetar_la_espera_no_reintenta_antes_de_tiempo(red, correr):
     red.reversas.reloj = lambda: ahora[0]
     red.hardware[T].reciclador.fallas.programar(Falla.ATASCO, "CashDispenser.Dispense")
     red.transporte.programar(FallaEnlace.HOST_CAIDO, "0420")
-    r = correr(red.cajero(T).operar(Solicitud("retiro", "a", monto=dinero.pesos(500)), pan=PAN))
+    r = correr(red.cajero(T).operar(Solicitud("retiro", "a", monto=dinero.pesos(500)), pan=PAN, pin=PIN_DEMO))
     assert correr(red.reversas.drenar(respetar_espera=True))["intentadas"] == 0  # faltan 0.5 s
     ahora[0] += timedelta(seconds=0.49)
     assert correr(red.reversas.drenar(respetar_espera=True))["intentadas"] == 0
@@ -485,7 +485,7 @@ def test_entrega_parcial_cobra_solo_lo_entregado(red, correr, pesos, fraccion, c
     saldo0 = red.host.saldo(CUENTA)
     efectivo0 = red.hardware[T].reciclador.valor_total()
     red.hardware[T].reciclador.fallas.programar(Falla.ENTREGA_PARCIAL, "CashDispenser.Dispense", fraccion=fraccion)
-    r = correr(red.cajero(T).operar(Solicitud("retiro", "p", monto=dinero.pesos(pesos)), pan=PAN))
+    r = correr(red.cajero(T).operar(Solicitud("retiro", "p", monto=dinero.pesos(pesos)), pan=PAN, pin=PIN_DEMO))
     assert r.estado == estado and r.entregado == dinero.pesos(cargo)
     assert red.host.saldo(CUENTA) == saldo0 - dinero.pesos(cargo)
     assert efectivo0 - red.hardware[T].reciclador.valor_total() == dinero.pesos(cargo)
@@ -504,7 +504,7 @@ def test_tiempo_agotado_real_con_el_banco(tmp_path, correr, latencia, espera, es
     red = construir_red(tmp_path / "till.sqlite3", cajeros=1, timeout_host=espera)
     red.host.latencia = latencia
     saldo0 = red.host.saldo(CUENTA)
-    r = correr(red.cajero(T).operar(Solicitud("retiro", "t", monto=dinero.pesos(500)), pan=PAN))
+    r = correr(red.cajero(T).operar(Solicitud("retiro", "t", monto=dinero.pesos(500)), pan=PAN, pin=PIN_DEMO))
     if estado is Estado.REVERTIDA:
         assert r.estado == Estado.EN_REVERSA and r.reversa_pendiente  # la 0420 también se quedó sin respuesta
         red.host.latencia = 0.0  # el banco se recupera
@@ -522,7 +522,7 @@ def test_deposito_con_tiempo_agotado_devuelve_el_efectivo(tmp_path, correr):
     red = construir_red(tmp_path / "till.sqlite3", cajeros=1, timeout_host=0.05)
     red.host.latencia = 0.3
     efectivo0 = red.hardware[T].reciclador.valor_total()
-    r = correr(red.cajero(T).operar(Solicitud("deposito", "d", billetes={500: 2}), pan=PAN))
+    r = correr(red.cajero(T).operar(Solicitud("deposito", "d", billetes={500: 2}), pan=PAN, pin=PIN_DEMO))
     assert r.estado == Estado.EN_REVERSA and r.aclaracion == 0
     assert red.hardware[T].reciclador.valor_total() == efectivo0 and red.hardware[T].reciclador.escrow == {}
     red.host.latencia = 0.0
@@ -534,14 +534,14 @@ def test_deposito_con_tiempo_agotado_devuelve_el_efectivo(tmp_path, correr):
 
 # -- entradas de la API fuera de rango ------------------------------------------------------------------------
 ENTRADAS_INVALIDAS = [
-    ("monto_cero", "post", f"/cajeros/{T}/operaciones", {"tipo": "retiro", "pan": PAN, "monto_pesos": 0}),
-    ("monto_negativo", "post", f"/cajeros/{T}/operaciones", {"tipo": "retiro", "pan": PAN, "monto_pesos": -5}),
-    ("monto_fraccionario", "post", f"/cajeros/{T}/operaciones", {"tipo": "retiro", "pan": PAN, "monto_pesos": 100.5}),
-    ("retiro_sin_monto", "post", f"/cajeros/{T}/operaciones", {"tipo": "retiro", "pan": PAN}),
-    ("tipo_desconocido", "post", f"/cajeros/{T}/operaciones", {"tipo": "transferencia", "pan": PAN, "monto_pesos": 100}),
-    ("deposito_sin_billetes", "post", f"/cajeros/{T}/operaciones", {"tipo": "deposito", "pan": PAN}),
-    ("billetes_negativos", "post", f"/cajeros/{T}/operaciones", {"tipo": "deposito", "pan": PAN, "billetes": {"500": -1}}),
-    ("pago_sin_credito", "post", f"/cajeros/{T}/operaciones", {"tipo": "pago_credito", "pan": PAN, "billetes": {"500": 1}}),
+    ("monto_cero", "post", f"/cajeros/{T}/operaciones", {"tipo": "retiro", "pan": PAN, "pin": PIN_DEMO, "monto_pesos": 0}),
+    ("monto_negativo", "post", f"/cajeros/{T}/operaciones", {"tipo": "retiro", "pan": PAN, "pin": PIN_DEMO, "monto_pesos": -5}),
+    ("monto_fraccionario", "post", f"/cajeros/{T}/operaciones", {"tipo": "retiro", "pan": PAN, "pin": PIN_DEMO, "monto_pesos": 100.5}),
+    ("retiro_sin_monto", "post", f"/cajeros/{T}/operaciones", {"tipo": "retiro", "pan": PAN, "pin": PIN_DEMO}),
+    ("tipo_desconocido", "post", f"/cajeros/{T}/operaciones", {"tipo": "transferencia", "pan": PAN, "pin": PIN_DEMO, "monto_pesos": 100}),
+    ("deposito_sin_billetes", "post", f"/cajeros/{T}/operaciones", {"tipo": "deposito", "pan": PAN, "pin": PIN_DEMO}),
+    ("billetes_negativos", "post", f"/cajeros/{T}/operaciones", {"tipo": "deposito", "pan": PAN, "pin": PIN_DEMO, "billetes": {"500": -1}}),
+    ("pago_sin_credito", "post", f"/cajeros/{T}/operaciones", {"tipo": "pago_credito", "pan": PAN, "pin": PIN_DEMO, "billetes": {"500": 1}}),
     ("falla_cero_veces", "post", f"/cajeros/{T}/fallas", {"dispositivo": "efectivo", "falla": "atasco", "comando": "CashDispenser.Dispense", "veces": 0}),
     ("falla_101_veces", "post", f"/cajeros/{T}/fallas", {"dispositivo": "efectivo", "falla": "atasco", "comando": "CashDispenser.Dispense", "veces": 101}),
     ("falla_desconocida", "post", f"/cajeros/{T}/fallas", {"dispositivo": "efectivo", "falla": "inundacion", "comando": "CashDispenser.Dispense"}),

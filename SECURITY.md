@@ -30,7 +30,9 @@ la cubre `tests/test_maquinas_de_estado.py::test_la_bitacora_solo_actualiza_colu
 | Control | Dónde | Prueba |
 |---|---|---|
 | El PAN nunca se persiste: token con llave (HMAC-SHA256) y enmascarado 6+4 | `till/seguridad.py`, `till/devices/tarjeta.py` | reglas P1–P5 de [`docs/reglas.md`](docs/reglas.md) |
-| La traza ISO 8583 descarta el campo 55 y enmascara el campo 2 | `till/host/traza.py` | `tests/test_traza.py` |
+| La traza ISO 8583 descarta los campos 52 y 55 y enmascara el campo 2 | `till/host/traza.py` | `tests/test_traza.py`, `tests/test_pin.py` |
+| El PIN sale cifrado del teclado con una llave por operación (AES DUKPT, bloque de formato 4); el banco guarda un valor de verificación, no el PIN | `till/pin.py`, `till/devices/teclado.py`, `till/host/boveda.py` | reglas N1–N10 de [`docs/reglas.md`](docs/reglas.md) |
+| Un error de validación (422) no repite lo que se mandó | `till/api/app.py` | `tests/test_pin.py` |
 | La impresora se niega a imprimir un PAN completo | `till/devices/impresora.py` | `tests/test_dispositivos.py` |
 | Sólo se aceptan PANs de prueba públicos que pasan Luhn | `till/seguridad.py` | `tests/test_maquinas_de_estado.py` |
 | El SQL nunca lleva datos de entrada: valores como parámetros y columnas de una lista fija | `till/core/bitacora.py`, `till/db.py` | `tests/test_maquinas_de_estado.py` |
@@ -40,6 +42,6 @@ la cubre `tests/test_maquinas_de_estado.py::test_la_bitacora_solo_actualiza_colu
 ## Lo que NO cubre la Etapa 1 (declarado)
 
 La llave de tokenización y la del emisor son de desarrollo (`TILL_LLAVE_TOKEN` permite cambiar la primera);
-no hay PIN, EPP, DUKPT, carga remota de llaves (TR-31/TR-34), HSM, MAC en ISO 8583 ni cifrado del enlace con
-el banco. El criptograma EMV es un HMAC, no el de EMV Book 2. Ver «Alcance honesto» en el README y
+el teclado y la bóveda del PIN son simulados: no hay EPP certificado, HSM ni carga remota de llaves (TR-31/TR-34).
+Tampoco hay MAC en ISO 8583 ni cifrado del enlace con el banco. El criptograma EMV es un HMAC, no el de EMV Book 2. Ver «Alcance honesto» en el README y
 [`docs/hardware.md`](docs/hardware.md).

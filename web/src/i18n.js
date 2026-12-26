@@ -28,8 +28,8 @@ const T = {
   cerrar: ['Cerrar', 'Dismiss'],
   error_api: ['No hay conexión con la API de Till ({detalle}).', 'Cannot reach the Till API ({detalle}).'],
   motor_descargando: [
-    'Arrancando el núcleo de Till en tu navegador: Python sobre WebAssembly, unos 7 MB la primera vez (después queda en caché).',
-    'Starting Till’s core in your browser: Python on WebAssembly, about 7 MB the first time (cached afterwards).',
+    'Arrancando el núcleo de Till en tu navegador: Python sobre WebAssembly, unos 11 MB la primera vez (después queda en caché).',
+    'Starting Till’s core in your browser: Python on WebAssembly, about 11 MB the first time (cached afterwards).',
   ],
   motor_arrancando: ['Armando la red simulada: banco, cajero y libro mayor…', 'Building the simulated network: bank, teller and ledger…'],
   motor_listo: [
@@ -76,11 +76,23 @@ const T = {
   lector_tarjeta: ['Tarjeta de prueba', 'Test card'],
   lector_boton: ['Acercar tarjeta de prueba', 'Tap test card'],
   lector_nota: [
-    'Sólo PANs de prueba públicos. El número viaja a la API una vez por operación y se tokeniza; en la UI, la traza y la base sólo queda enmascarado.',
-    'Public test PANs only. The number goes to the API once per transaction and is tokenized; the UI, trace and database only keep it masked.',
+    'Sólo tarjetas de prueba públicas. El número queda enmascarado en la pantalla, la traza y la base. El PIN sale cifrado del teclado, con una llave distinta cada vez, y no se guarda.',
+    'Public test cards only. The number stays masked on screen, in the trace and in the database. The PIN leaves the keypad encrypted, with a different key each time, and is not stored.',
   ],
   lector_sin_servicio: ['El cajero está apagado: reinícialo en el taller.', 'The teller is off: restart it in the workshop.'],
   saldo_en_banco: ['Saldo en el banco:', 'Bank balance:'],
+
+  // PIN
+  teclea_pin: ['Teclea tu PIN', 'Enter your PIN'],
+  pin_teclado: ['Teclado cifrador', 'Encrypting keypad'],
+  pin_digitos: ['{n} dígitos tecleados', '{n} digits entered'],
+  pin_prueba: ['PIN de prueba: {pin}. Con tres equivocados seguidos, el banco bloquea la tarjeta.', 'Test PIN: {pin}. After three wrong ones in a row, the bank blocks the card.'],
+  borrar: ['Borrar', 'Delete'],
+  pin_incorrecto_titulo: ['El PIN no es correcto', 'That PIN is not correct'],
+  pin_incorrecto_texto: ['No se movió dinero. Al tercer intento equivocado, tu banco bloquea la tarjeta.', 'No money moved. After the third wrong attempt, your bank blocks the card.'],
+  pin_otra_vez: ['Teclear otra vez', 'Enter it again'],
+  pin_bloqueada_titulo: ['Tu banco bloqueó la tarjeta', 'Your bank blocked the card'],
+  pin_bloqueada_texto: ['Fueron tres PIN equivocados seguidos: ya no pasa ni con el correcto. Usa otra tarjeta de prueba o empieza de nuevo.', 'That was three wrong PINs in a row: not even the right one works now. Use another test card or start over.'],
 
   // monto
   cuanto_retirar: ['¿Cuánto quieres retirar?', 'How much would you like to withdraw?'],
@@ -201,7 +213,7 @@ const T = {
   op_resumen: ['{tipo} de {monto} · {estado}', '{tipo} of {monto} · {estado}'],
   motivo: ['Motivo: {motivo}', 'Reason: {motivo}'],
   mensajes_iso: ['Mensajes ISO 8583', 'ISO 8583 messages'],
-  mensajes_iso_nota: ['PAN enmascarado 6+4 y sin campo 55 (datos del chip).', 'PAN masked 6+4 and field 55 (chip data) removed.'],
+  mensajes_iso_nota: ['Tarjeta enmascarada; el chip (campo 55) y el PIN cifrado (campo 52) viajan al banco pero no se guardan aquí.', 'Card number masked; chip data (field 55) and the encrypted PIN (field 52) go to the bank but are not kept here.'],
   sin_mensajes: ['Esta operación no llegó a hablar con el banco.', 'This transaction never reached the bank.'],
   todos_campos: ['Todos los campos', 'All fields'],
   campo: ['Campo', 'Field'],
@@ -222,6 +234,7 @@ const T = {
   // nombres internos del núcleo
   dispositivo_efectivo: ['reciclador', 'cash recycler'],
   dispositivo_tarjeta: ['lector de tarjetas', 'card reader'],
+  dispositivo_teclado: ['teclado cifrador', 'encrypting keypad'],
   dispositivo_impresora: ['impresora', 'printer'],
   dispositivo_camara: ['cámara', 'camera'],
   asiento_retiro: ['retiro', 'withdrawal'],

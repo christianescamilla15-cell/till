@@ -20,7 +20,7 @@ from till import dinero
 from till.core import Estado, Solicitud
 from till.devices import CorteDeEnergia, Falla
 from till.recon import cuadrar
-from till.red import TARJETAS_DEMO, construir_red, terminal_id
+from till.red import PIN_DEMO, TARJETAS_DEMO, construir_red, terminal_id
 
 FALLAS_ALEATORIAS = {
     "CashDispenser.Dispense": [
@@ -70,7 +70,7 @@ async def correr_muestra(
                 destino = {"pago_credito": "CRED-0001", "remesa": f"BENEF-{i}"}.get(tipo)
                 s = Solicitud(tipo, f"{terminal}-{i}", billetes=billetes, destino=destino)
             try:
-                await red.cajero(terminal).operar(s, pan=pan)
+                await red.cajero(terminal).operar(s, pan=pan, pin=PIN_DEMO)
             except CorteDeEnergia:
                 # Sólo ese cajero se reinicia: proceso nuevo sobre el mismo hardware y la misma bitácora.
                 reinicios += 1

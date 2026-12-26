@@ -7,7 +7,7 @@ from till import dinero
 from till.core import Estado, Solicitud
 from till.devices import Falla
 from till.host import FallaEnlace
-from till.red import construir_red
+from till.red import PIN_DEMO, construir_red
 
 from ayudas import CUENTA, T, invariantes, operar_con_reinicio
 
@@ -114,7 +114,7 @@ def test_ingreso_con_falla(tmp_path, correr, nombre, tipo, destino, preparar, es
 def test_fondos_insuficientes_se_rechaza_sin_mover_efectivo(tmp_path, correr):
     red = construir_red(tmp_path / "till.sqlite3", cajeros=1)
     efectivo0 = red.hardware[T].reciclador.valor_total()
-    r = correr(red.cajero(T).operar(Solicitud("retiro", "x", monto=dinero.pesos(1_700)), pan="5555555555554444"))
+    r = correr(red.cajero(T).operar(Solicitud("retiro", "x", monto=dinero.pesos(1_700)), pan="5555555555554444", pin=PIN_DEMO))
     assert r.estado == Estado.RECHAZADA and r.respuesta == "51"
     assert red.hardware[T].reciclador.valor_total() == efectivo0
     correr(invariantes(red))
@@ -130,7 +130,7 @@ def test_reversa_sin_acuse_se_reenvia_hasta_el_0430(tmp_path, correr):
 
     async def flujo(red):
         from till.red import reabrir
-        r = await red.cajero(T).operar(Solicitud("retiro", "op-1", monto=RETIRO), pan="4111111111111111")
+        r = await red.cajero(T).operar(Solicitud("retiro", "op-1", monto=RETIRO), pan="4111111111111111", pin=PIN_DEMO)
         assert r.estado == Estado.EN_REVERSA and r.reversa_pendiente
         # Mientras no hay acuse, el banco ya devolvió el dinero (la 0420 sí llegó)
         # pero nosotros no lo damos por hecho: el cuadre es preliminar.
@@ -158,8 +158,8 @@ def test_misma_llave_no_repite_la_operacion(tmp_path, correr):
     red = construir_red(tmp_path / "till.sqlite3", cajeros=1)
     saldo0 = red.host.saldo(CUENTA)
     s = Solicitud("retiro", "misma-llave", monto=RETIRO)
-    r1 = correr(red.cajero(T).operar(s, pan="4111111111111111"))
-    r2 = correr(red.cajero(T).operar(s, pan="4111111111111111"))
+    r1 = correr(red.cajero(T).operar(s, pan="4111111111111111", pin=PIN_DEMO))
+    r2 = correr(red.cajero(T).operar(s, pan="4111111111111111", pin=PIN_DEMO))
     assert r1.tx_id == r2.tx_id and r2.repetida and not r1.repetida
     assert red.host.saldo(CUENTA) == saldo0 - RETIRO
     correr(invariantes(red))
@@ -186,6 +186,6 @@ def test_recuperar_dos_veces_no_duplica_nada(tmp_path, correr):
 def test_historial_de_transiciones(tmp_path, correr):
     red = construir_red(tmp_path / "till.sqlite3", cajeros=1)
     _efectivo(red, "CashDispenser.Dispense", Falla.ENTREGA_PARCIAL)
-    r = correr(red.cajero(T).operar(Solicitud("retiro", "op-1", monto=RETIRO), pan="4111111111111111"))
+    r = correr(red.cajero(T).operar(Solicitud("retiro", "op-1", monto=RETIRO), pan="4111111111111111", pin=PIN_DEMO))
     pasos = [h["a"] for h in red.bitacora.historial(r.tx_id)]
     assert pasos == ["INICIADA", "AUTORIZANDO", "AUTORIZADA", "ENTREGANDO", "EN_REVERSA", "PARCIAL"]

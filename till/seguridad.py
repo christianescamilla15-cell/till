@@ -4,9 +4,9 @@ Regla: el PAN nunca se guarda en claro. Vive sólo en memoria mientras dura la
 sesión de tarjeta (lo necesita el campo 2 de la 0200) y en todo lo persistido
 se usa un token con llave (HMAC-SHA256) y el PAN enmascarado.
 
-En producción la tokenización la hace una bóveda de tokens / HSM, el PIN viaja
-cifrado bajo DUKPT desde un EPP certificado PCI PTS y el criptograma EMV usa
-llaves derivadas por tarjeta (EMV Book 2). Aquí todo eso es una simulación con
+En producción la tokenización la hace una bóveda de tokens / HSM y el
+criptograma EMV usa llaves derivadas por tarjeta (EMV Book 2). El PIN va aparte,
+en :mod:`till.pin`. Aquí todo eso es una simulación con
 HMAC para que el flujo y las responsabilidades sean visibles, no para proteger
 datos reales: Till sólo acepta PANs de prueba públicos.
 """

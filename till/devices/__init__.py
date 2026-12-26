@@ -13,6 +13,7 @@ from till.devices.camara import Camara
 from till.devices.efectivo import RecicladorEfectivo
 from till.devices.impresora import ImpresoraComprobantes
 from till.devices.tarjeta import LectorTarjetas, PanNoPermitido, SesionTarjeta
+from till.devices.teclado import TecladoCifrador
 
 __all__ = [
     "Camara",
@@ -27,5 +28,6 @@ __all__ = [
     "PanNoPermitido",
     "RecicladorEfectivo",
     "SesionTarjeta",
+    "TecladoCifrador",
     "Terminacion",
 ]

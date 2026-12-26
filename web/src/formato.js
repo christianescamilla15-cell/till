@@ -102,6 +102,7 @@ export const NOMBRE_CAMPO = {
   43: ['Ubicación', 'Location'],
   49: ['Moneda', 'Currency'],
   54: ['Saldo', 'Balance'],
+  62: ['Llave del teclado (KSN)', 'Keypad key (KSN)'],
   70: ['Código de red', 'Network code'],
   90: ['Datos originales', 'Original data'],
   95: ['Montos de reemplazo', 'Replacement amounts'],
@@ -115,7 +116,10 @@ const RESPUESTA = {
   13: ['monto inválido', 'invalid amount'],
   14: ['tarjeta inválida', 'invalid card'],
   51: ['fondos insuficientes', 'insufficient funds'],
+  55: ['PIN incorrecto', 'incorrect PIN'],
   61: ['excede el límite de retiro', 'exceeds withdrawal limit'],
+  75: ['tarjeta bloqueada por intentos de PIN', 'card blocked, too many PIN attempts'],
+  81: ['no se pudo descifrar el PIN', 'the PIN could not be decrypted'],
   91: ['emisor no disponible', 'issuer unavailable'],
 }
 // En la 0420 el campo 39 lleva el motivo de la reversa (convención del simulador).
@@ -165,12 +169,13 @@ export function valorCampo(n, v, mti, idioma) {
   if (n === 95) return dinero(Number(v.slice(0, 12)))
   if (n === 90) return `${v.slice(0, 4)} · STAN ${v.slice(4, 10)}`
   if (n === 49) return v === '484' ? '484 · MXN' : v
+  if (n === 62) return `${v.slice(0, 8)}… · ${i(idioma) ? 'no.' : 'n.º'}\u00a0${parseInt(v.slice(16), 16)}`
   return v
 }
 
 // Campos que se muestran sin abrir el detalle, por tipo de mensaje.
 export const CAMPOS_PRINCIPALES = {
-  '0200': [2, 3, 4, 11, 37],
+  '0200': [2, 3, 4, 11, 37, 62],
   '0210': [39, 38, 54],
   '0420': [39, 4, 90, 95, 11],
   '0421': [39, 4, 90, 95, 11],
@@ -185,6 +190,8 @@ const TEXTOS_EN = [
   [/^monto no disponible en este cajero/, 'amount not available in this teller'],
   [/^lectura de tarjeta: (.*)$/, 'card read error: $1'],
   [/^chip: (.*)$/, 'chip error: $1'],
+  [/^no se tecleó el PIN a tiempo/, 'the PIN was not entered in time'],
+  [/^PIN: (.*)$/, 'keypad error: $1'],
   [/^conteo: (.*)$/, 'bill validator: $1'],
   [/^ningún billete aceptado/, 'no bill was accepted'],
   [/^interrumpida antes de autorizar/, 'interrupted before authorization'],

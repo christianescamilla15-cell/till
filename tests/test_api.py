@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from till.api.app import crear_app
+from till.red import PIN_DEMO
 
 T = "TILL0001"
 PAN = "4111111111111111"
@@ -23,7 +24,7 @@ def test_salud_y_catalogo(cliente):
 
 
 def test_retiro_idempotente_por_encabezado(cliente):
-    cuerpo = {"tipo": "retiro", "pan": PAN, "monto_pesos": 1500}
+    cuerpo = {"tipo": "retiro", "pan": PAN, "pin": PIN_DEMO, "monto_pesos": 1500}
     r1 = cliente.post(f"/cajeros/{T}/operaciones", json=cuerpo, headers={"Idempotency-Key": "abc"})
     r2 = cliente.post(f"/cajeros/{T}/operaciones", json=cuerpo, headers={"Idempotency-Key": "abc"})
     assert r1.status_code == 200 and r1.json()["estado"] == "CONFIRMADA"
@@ -34,7 +35,7 @@ def test_retiro_idempotente_por_encabezado(cliente):
 
 
 def test_pan_no_permitido_y_cajero_inexistente(cliente):
-    cuerpo = {"tipo": "retiro", "pan": "4242424242424241", "monto_pesos": 100, "llave_idem": "x"}
+    cuerpo = {"tipo": "retiro", "pan": "4242424242424241", "pin": PIN_DEMO, "monto_pesos": 100, "llave_idem": "x"}
     assert cliente.post(f"/cajeros/{T}/operaciones", json=cuerpo).status_code == 422
     assert cliente.get("/cajeros/NOEXISTE").status_code == 404
 
@@ -43,7 +44,7 @@ def test_falla_parcial_por_api_y_detalle_de_operacion(cliente):
     f = {"dispositivo": "efectivo", "falla": "entrega_parcial", "comando": "CashDispenser.Dispense",
          "parametros": {"fraccion": 0.5}}
     assert cliente.post(f"/cajeros/{T}/fallas", json=f).status_code == 200
-    r = cliente.post(f"/cajeros/{T}/operaciones", json={"tipo": "retiro", "pan": PAN, "monto_pesos": 1700, "llave_idem": "p"}).json()
+    r = cliente.post(f"/cajeros/{T}/operaciones", json={"tipo": "retiro", "pan": PAN, "pin": PIN_DEMO, "monto_pesos": 1700, "llave_idem": "p"}).json()
     assert r["estado"] == "PARCIAL" and r["entregado"] == 100_000
     d = cliente.get(f"/operaciones/{r['tx_id']}").json()
     assert [h["a"] for h in d["historial"]][-1] == "PARCIAL"
@@ -60,10 +61,10 @@ def test_falla_invalida_da_422(cliente):
 def test_corte_de_energia_y_reinicio(cliente):
     f = {"dispositivo": "efectivo", "falla": "corte_energia", "comando": "CashDispenser.Dispense"}
     cliente.post(f"/cajeros/{T}/fallas", json=f)
-    r = cliente.post(f"/cajeros/{T}/operaciones", json={"tipo": "retiro", "pan": PAN, "monto_pesos": 500, "llave_idem": "c"})
+    r = cliente.post(f"/cajeros/{T}/operaciones", json={"tipo": "retiro", "pan": PAN, "pin": PIN_DEMO, "monto_pesos": 500, "llave_idem": "c"})
     assert r.status_code == 503 and r.json()["detail"]["tx_id"]
     assert T in cliente.get("/salud").json()["fuera_de_servicio"]
-    otra = cliente.post(f"/cajeros/{T}/operaciones", json={"tipo": "retiro", "pan": PAN, "monto_pesos": 500, "llave_idem": "d"})
+    otra = cliente.post(f"/cajeros/{T}/operaciones", json={"tipo": "retiro", "pan": PAN, "pin": PIN_DEMO, "monto_pesos": 500, "llave_idem": "d"})
     assert otra.status_code == 503
     rec = cliente.post(f"/cajeros/{T}/reiniciar").json()
     assert rec["acciones"][0]["accion"] == "reversa" and rec["reversas"]["pendientes"] == 0
@@ -75,7 +76,7 @@ def test_corte_de_energia_y_reinicio(cliente):
 def test_enlace_reversas_y_libro(cliente):
     cliente.post("/enlace/fallas", json={"falla": "respuesta_perdida", "mti": "0420", "veces": 1})
     cliente.post(f"/cajeros/{T}/fallas", json={"dispositivo": "efectivo", "falla": "atasco", "comando": "CashDispenser.Dispense"})
-    r = cliente.post(f"/cajeros/{T}/operaciones", json={"tipo": "retiro", "pan": PAN, "monto_pesos": 500, "llave_idem": "e"}).json()
+    r = cliente.post(f"/cajeros/{T}/operaciones", json={"tipo": "retiro", "pan": PAN, "pin": PIN_DEMO, "monto_pesos": 500, "llave_idem": "e"}).json()
     assert r["estado"] == "EN_REVERSA" and r["reversa_pendiente"]
     assert len(cliente.get("/reversas").json()) == 1
     assert cliente.get(f"/cajeros/{T}/cuadre?drenar=false").json()["estado"] == "PRELIMINAR"
@@ -88,7 +89,7 @@ def test_enlace_reversas_y_libro(cliente):
 
 def test_deposito_y_flota(cliente):
     r = cliente.post(f"/cajeros/{T}/operaciones",
-                     json={"tipo": "deposito", "pan": PAN, "billetes": {"500": 2}, "llave_idem": "dep"}).json()
+                     json={"tipo": "deposito", "pan": PAN, "pin": PIN_DEMO, "billetes": {"500": 2}, "llave_idem": "dep"}).json()
     assert r["estado"] == "CONFIRMADA" and r["monto"] == 100_000
     assert cliente.get("/flota/metricas").status_code == 404
     m = cliente.post("/flota/simulacion", json={"cajeros": 200, "horas": 24}).json()
@@ -104,7 +105,7 @@ def test_ciclo_de_fondo_reenvia_reversas_solo(tmp_path):
     with TestClient(app) as c:
         c.post("/enlace/fallas", json={"falla": "solicitud_perdida", "mti": "0420"})
         c.post(f"/cajeros/{T}/fallas", json={"dispositivo": "efectivo", "falla": "atasco", "comando": "CashDispenser.Dispense"})
-        r = c.post(f"/cajeros/{T}/operaciones", json={"tipo": "retiro", "pan": PAN, "monto_pesos": 500, "llave_idem": "f"}).json()
+        r = c.post(f"/cajeros/{T}/operaciones", json={"tipo": "retiro", "pan": PAN, "pin": PIN_DEMO, "monto_pesos": 500, "llave_idem": "f"}).json()
         assert r["reversa_pendiente"]
         limite = time.monotonic() + 5
         while c.get("/reversas").json() and time.monotonic() < limite:

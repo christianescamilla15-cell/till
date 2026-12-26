@@ -33,7 +33,7 @@ banco. [Las once fallas, con su detalle](#qué-pasa-con-cada-falla).
 
 | | |
 |---|---|
-| Reglas | [95 reglas de negocio](docs/reglas.md), cada una con su prueba. Otra prueba revisa que no falte ninguna |
+| Reglas | [105 reglas de negocio](docs/reglas.md), cada una con su prueba. Otra prueba revisa que no falte ninguna |
 | Cambios de estado | Las 144 parejas posibles. Lo que no está permitido se rechaza sin tocar nada |
 | Fallas al azar | Secuencias de operaciones con apagones y mensajes perdidos: ni el efectivo ni los saldos se descuadran |
 | Muchos cajeros | Un día de 15,000 cajeros simulado en 0.77 s, y 20 más con el programa real, que tienen que cuadrar |
@@ -46,7 +46,8 @@ python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt && .ve
 ## Lo que no es
 
 - **No controla un cajero real** ni acepta tarjetas reales: sólo números de prueba públicos.
-- **No tiene PIN** ni el manejo de llaves que exige una red de verdad.
+- **El PIN viaja cifrado como pide el estándar, pero el teclado y la bóveda del banco son simulados**: faltan los
+  equipos certificados y la carga de llaves de una red de verdad.
 - **La flota es un modelo** con supuestos míos, no datos de un banco.
 - **El asistente con IA está diseñado, no construido** ([etapas](docs/etapas.md)).
 
@@ -119,15 +120,16 @@ stateDiagram-v2
 
 | Módulo | Qué hace |
 |---|---|
-| `till/devices/` | Dispositivos simulados con un modelo de comandos, terminaciones y eventos **inspirado en** XFS4IoT (no compatible): `CashDispenser.Dispense`, `CashDispenser.Present`, `CashAcceptor.CashIn/CashInEnd/CashInRollback`, `CardReader.ReadRawData/GenerateAC/Eject`, `Printer.PrintForm`, `Camera.TakePicture`. Interfaz asíncrona. **Inyección de fallas** por comando: atasco, entrega parcial, tiempo agotado, corte de energía a media operación y efectivo no retirado. El reciclador guarda en memoria no volátil la fase de cada operación para que, tras un corte, la aplicación pregunte qué pasó físicamente. |
+| `till/devices/` | Dispositivos simulados con un modelo de comandos, terminaciones y eventos **inspirado en** XFS4IoT (no compatible): `CashDispenser.Dispense`, `CashDispenser.Present`, `CashAcceptor.CashIn/CashInEnd/CashInRollback`, `CardReader.ReadRawData/GenerateAC/Eject`, `Keyboard.PinEntry`, `PinPad.GetPinBlock`, `Printer.PrintForm`, `Camera.TakePicture`. Interfaz asíncrona. **Inyección de fallas** por comando: atasco, entrega parcial, tiempo agotado, corte de energía a media operación y efectivo no retirado. El reciclador guarda en memoria no volátil la fase de cada operación para que, tras un corte, la aplicación pregunte qué pasó físicamente. |
 | `till/seguridad.py` | Tokenización con llave (HMAC-SHA256), enmascarado 6+4, validación Luhn y lista de PANs de prueba; criptograma EMV simulado (ARQC) en el campo 55. |
+| `till/pin.py` | Llaves por operación (AES DUKPT) y bloque de PIN de formato 4. El teclado de `till/devices/` cifra; la bóveda de `till/host/boveda.py` comprueba. Nadie más ve el PIN. |
 | `till/host/` | Enlace ISO 8583 con [`pyiso8583`](https://github.com/knovichikhin/pyiso8583) (licencia MIT, verificada en el paquete instalado): 0200/0210, 0420/0421/0430 y 0800/0810. Host autorizador simulado con cuentas, saldos, límite diario, créditos y remesas; idempotente ante retransmisiones y reversas repetidas. Transporte en proceso con fallas (solicitud perdida, respuesta perdida, host caído, corte tras enviar) y transporte TCP con marco de 2 bytes. |
 | `till/ledger/` | Libro mayor de partida doble, **sólo-anexar** (triggers de SQLite impiden UPDATE/DELETE), con llave de idempotencia por asiento. Cada casete de cada cajero es una cuenta. Asientos tipo para retiro, depósito, pago de crédito, envío de remesa, reabasto y movimientos internos (casete → rechazo/retenido). |
 | `till/core/` | Máquina de estados AUTORIZAR → ENTREGAR/RECIBIR → CONFIRMAR, bitácora SQLite en modo WAL con escritura anticipada (el STAN se guarda antes de mandar la 0200; la reversa se guarda antes de mandar la 0420), historial de transiciones sólo-anexar, reenvío de reversas con espera exponencial y **recuperación al reiniciar**. |
 | `till/recon/` | Cuadre de fin de día a tres bandas: conteo físico de casetes y bolsas contra libro mayor (por ubicación y denominación), libro contra totales del host (por tipo de operación), y lo que explica una diferencia legítima (reversas sin acuse, efectivo en tránsito, efectivo de clientes retenido en aclaración). |
 | `till/fleet/` | Simulador agregado de N cajeros (hasta 15 000) con asyncio y tablas precalculadas, más una **muestra de alta fidelidad** que corre la máquina de estados real en N cajeros con fallas aleatorias y verifica que todos cuadren. Comando de benchmark. |
 | `till/api/` | API FastAPI: operaciones por cajero, inyección de fallas, reinicio, reversas, traza ISO 8583, libro mayor, cuadre y métricas de flota. Una red simulada por visitante (encabezado `X-Till-Sesion`) y las mismas rutas montables bajo `/api` para la demo web. Documentación interactiva en `/docs`. |
-| `till/host/traza.py` | Traza de los mensajes ISO 8583 que viajan al banco (solicitud, respuesta o lo que pasó en su lugar), con el PAN enmascarado y sin el campo 55: es lo que la demo muestra. |
+| `till/host/traza.py` | Traza de los mensajes ISO 8583 que viajan al banco (solicitud, respuesta o lo que pasó en su lugar), con el PAN enmascarado, sin el campo 55 y sin el bloque de PIN: es lo que la demo muestra. |
 | `web/` | Demo web (Vite + React, sin librerías de UI): el cajero, el taller de fallas, los libros y la flota. |
 | `api/index.py` | Entrada local: la API bajo `/api` y `web/dist` con la misma CSP que la demo publicada (que no la usa: corre la API en el navegador). |
 | `web/src/motor/` | El motor de la demo publicada: Pyodide en un worker y el puente ASGI que entrega cada solicitud de la página a la app FastAPI. |
@@ -212,7 +214,7 @@ Ejemplos contra la API:
 # Retiro de $2,500 con una tarjeta de prueba
 curl -X POST localhost:8000/cajeros/TILL0001/operaciones \
   -H 'Content-Type: application/json' -H 'Idempotency-Key: demo-1' \
-  -d '{"tipo": "retiro", "pan": "4111111111111111", "monto_pesos": 2500}'
+  -d '{"tipo": "retiro", "pan": "4111111111111111", "pin": "1234", "monto_pesos": 2500}'
 
 # Programar una entrega parcial en el siguiente retiro
 curl -X POST localhost:8000/cajeros/TILL0001/fallas -H 'Content-Type: application/json' \
@@ -237,7 +239,7 @@ el hardware simulado vive en memoria y no persiste entre ejecuciones.
 la API real del núcleo (nada está pregrabado).
 
 1. **El cajero.** La pantalla del cliente, igual a la del render del portafolio (degradado azul noche,
-   acento turquesa, Noto Sans): «Acercar tarjeta de prueba», elegir operación (retiro, depósito, pago de
+   acento turquesa, Noto Sans): «Acercar tarjeta de prueba», teclear el PIN de prueba, elegir operación (retiro, depósito, pago de
    crédito, remesa), monto o billetes, confirmar, «Toma tu efectivo» y el comprobante que imprimió la
    impresora simulada. Sólo PANs de prueba; en pantalla, traza y base sólo queda el PAN enmascarado.
 2. **El taller de fallas.** Arma una falla para la siguiente operación —atasco, entrega parcial, tiempo
@@ -272,8 +274,8 @@ memoria. Medido en Vercel con la API como función de Python: 24 solicitudes sim
 operación. En el navegador cada pestaña tiene su red completa, el ciclo de fondo que reenvía reversas
 nunca se congela y no hay estado del lado del servidor.
 
-El costo es la primera carga: ~7 MB comprimidos (intérprete, biblioteca estándar y 13 paquetes:
-FastAPI, Starlette, Pydantic, pyiso8583, la base de zonas horarias `tzdata`…), que después quedan en caché. `web/scripts/preparar_motor.mjs`
+El costo es la primera carga: unos 11 MB (intérprete, biblioteca estándar y 17 paquetes:
+FastAPI, Starlette, Pydantic, pyiso8583, `cryptography`, la base de zonas horarias `tzdata`…), que después quedan en caché. `web/scripts/preparar_motor.mjs`
 los prepara antes de cada build: copia el intérprete del paquete npm `pyodide`, descarga sólo los
 paquetes necesarios verificando el sha256 de su lockfile (FastAPI sin httpx ni jinja2) y empaqueta el
 código de `till/`. Con `VITE_TILL_MOTOR=servidor` la página usa en cambio uvicorn por HTTP.
@@ -339,13 +341,13 @@ completo —qué revisar antes, la prueba de humo posterior (`herramientas/humo.
 ## Pruebas
 
 ```bash
-.venv/bin/python -m pytest                       # 696 casos (158 funciones de prueba)
+.venv/bin/python -m pytest                       # 741 casos (183 funciones de prueba)
 npm run build --prefix web && npm run humo:motor --prefix web   # la API real en Pyodide, desde web/dist
 TILL_PYTHON=$PWD/.venv/bin/python npm test --prefix e2e        # E2E con Playwright sobre el build local
 ```
 
 La compuerta no es el porcentaje de cobertura (el CI la reporta: 95 % de `till/` y `api/`) sino [`docs/reglas.md`](docs/reglas.md):
-**95 reglas de negocio, cada una con sus pruebas**, y una prueba que falla si la tabla cita una prueba que no
+**105 reglas de negocio, cada una con sus pruebas**, y una prueba que falla si la tabla cita una prueba que no
 existe o que se salta. Además:
 
 - **Máquinas de estado completas**: las 144 parejas de estados de la operación (lo no permitido se rechaza sin
@@ -356,6 +358,8 @@ existe o que se salta. Además:
   duplicadas y simultáneas, reverso parcial y tiempo agotado real (`tests/test_bordes.py`).
 - **Paridad contra un oráculo**: un día de operación contra un lote golden escrito a mano, con cifras control
   y controles negativos (`tests/test_paridad_golden.py`).
+- **PIN contra el estándar**: las llaves y el bloque se comparan con los vectores publicados de ANSI X9.24-3, y se
+  comprueba que el PIN no aparezca en la base, la traza, los eventos ni los errores (`tests/test_pin.py`).
 - **Arquitectura y contrato**: capas sin dependencias hacia arriba, dominio sin API ni transporte web,
   contrato OpenAPI versionado en [`docs/api/openapi.json`](docs/api/openapi.json) que falla si cambia sin
   regenerarlo.
@@ -371,16 +375,16 @@ controles del dominio la sostienen: [`SECURITY.md`](SECURITY.md).
 
 Medidos en una laptop de desarrollo (12 hilos, Linux), Python 3.12.3:
 
-- `pytest` (24-nov-2026): **696 casos aprobados** de 158 funciones en ~32 s (la mayor parte es `fsync` de
-  SQLite con `synchronous=FULL`): 220 de máquinas de estado, 130 de casos límite, 131 del modelo ArchiMate,
-  68 de arquitectura, 34 de escenarios de falla, 30 del contrato OpenAPI, 14 de ISO 8583 y host, 11 de
+- `pytest` (26-dic-2026): **741 casos aprobados** de 183 funciones (la mayor parte del tiempo es `fsync` de SQLite
+  con `synchronous=FULL`): 220 de máquinas de estado, 133 del modelo ArchiMate, 130 de casos límite, 74 de
+  arquitectura, 37 del PIN, 34 de escenarios de falla, 30 del contrato OpenAPI, 14 de ISO 8583 y host, 11 de
   dispositivos, 9 de API, 7 de la API de la demo, 7 de paridad golden, 6 de mezcla de billetes, 5 de traza,
   4 de cuadre, 4 de libro mayor, 4 de flota, 4 de la entrada local y `vercel.json`, 4 de la tabla de reglas,
-  3 del puente del motor y 1 de propiedades con 60 secuencias aleatorias. La misma suite pasa con Python
-  3.14.10 y las versiones de FastAPI y Pydantic del lockfile de Pyodide.
+  3 del puente del motor y 1 de propiedades con 60 secuencias aleatorias. El CI repite la suite con Python 3.14
+  y las versiones de los paquetes de Pyodide.
 - Demo web (18-nov-2026): `npm run build` produce 221 KB de JavaScript (70 KB comprimido), 22 KB de
-  CSS y el motor (Pyodide 314.0.8 con Python 3.14.2 y 12 paquetes, ~7 MB comprimidos; desde el 24-nov son 13,
-  con `tzdata`, +0.35 MB). El recorrido en
+  CSS y el motor (Pyodide 314.0.8 con Python 3.14.2 y 12 paquetes; hoy son 17, con `tzdata` y `cryptography`, y la
+  primera visita baja unos 11 MB, medidos el 26-dic-2026). El recorrido en
   Chrome (27 pasos, ver arriba) terminó sin errores de consola ni violaciones de CSP; el motor quedó listo
   3.0–3.4 s después de cargar la página (en local) y la flota de 15 000 cajeros × 24 h tardó 1.39 s
   dentro del navegador (0.67–0.77 s con CPython nativo).
@@ -403,8 +407,11 @@ Lo que está **simulado o simplificado**:
 
 - **Hardware**: todos los dispositivos son simulados. No hay adaptador a un proveedor de servicios
   XFS4IoT real (WebSocket/JSON); el modelo de comandos y eventos sólo se inspira en él.
-- **Seguridad de tarjeta**: la tokenización es un HMAC con llave de desarrollo; no hay PIN, EPP,
-  DUKPT ni carga remota de llaves (TR-31/TR-34). El criptograma EMV es un HMAC, no el de EMV Book 2.
+- **PIN**: las llaves por operación (AES DUKPT) y el bloque (formato 4) siguen el estándar, pero el teclado y la
+  bóveda son clases de Python: no hay un EPP con aprobación PCI PTS, un HSM ni carga remota de llaves
+  (TR-31/TR-34). Los campos 52 (16 bytes) y 62 (número de llave) son convención de Till. Ver
+  [ADR 0006](docs/adr/0006-pin-con-llave-por-operacion.md).
+- **Seguridad de tarjeta**: la tokenización es un HMAC con llave de desarrollo. El criptograma EMV es un HMAC, no el de EMV Book 2.
   Sólo se aceptan PANs de prueba públicos.
 - **Enlace**: sin TLS/IPsec ni MAC (campo 64/128); los totales del host se leen del simulador en lugar
   de un archivo de liquidación o mensajes 0500/0510. Los códigos de proceso de pago de crédito y
@@ -420,7 +427,7 @@ Lo que está **simulado o simplificado**:
   de voz de la pantalla es un aviso de la Etapa 2, y donde el render dice «Identidad verificada» la demo
   muestra la tarjeta leída: en la Etapa 1 no hay verificación de identidad.
 - **Demo web**: la red simulada vive en la pestaña; al recargar empieza de cero. La primera visita baja
-  ~7 MB (ver [Dónde corre la API](#dónde-corre-la-api-en-el-navegador)).
+  unos 11 MB (ver [Dónde corre la API](#dónde-corre-la-api-en-el-navegador)).
 
 ## Licencia
 

@@ -23,7 +23,7 @@ from till.core.bitacora import FINALES, TRANSICIONES
 from till.db import BaseDatos
 from till.devices import CodigoTerminacion, CorteDeEnergia, Falla, LectorTarjetas, PanNoPermitido, RecicladorEfectivo
 from till.host.iso import MotivoReversa
-from till.red import construir_red, reabrir
+from till.red import PIN_DEMO, construir_red, reabrir
 from till.seguridad import Tokenizador
 
 from ayudas import PAN, T
@@ -138,7 +138,7 @@ def test_una_operacion_tiene_una_sola_reversa_y_se_acusa_una_vez(bitacora):
 def test_una_reversa_acusada_no_se_vuelve_a_enviar(tmp_path, correr):
     red = construir_red(tmp_path / "till.sqlite3", cajeros=1)
     red.hardware[T].reciclador.fallas.programar(Falla.ATASCO, "CashDispenser.Dispense")
-    r = correr(red.cajero(T).operar(Solicitud("retiro", "a", monto=dinero.pesos(500)), pan=PAN))
+    r = correr(red.cajero(T).operar(Solicitud("retiro", "a", monto=dinero.pesos(500)), pan=PAN, pin=PIN_DEMO))
     assert r.estado == Estado.REVERTIDA
     enviadas = red.reversas.enviadas
     assert correr(red.reversas.intentar_tx(r.tx_id)) is False
@@ -193,13 +193,13 @@ def test_fuera_de_servicio_rechaza_operar_hasta_recuperar(tmp_path, correr):
     red = construir_red(tmp_path / "till.sqlite3", cajeros=1)
     red.hardware[T].reciclador.fallas.programar(Falla.CORTE_ENERGIA, "CashDispenser.Dispense")
     with pytest.raises(CorteDeEnergia):
-        correr(red.cajero(T).operar(Solicitud("retiro", "a", monto=dinero.pesos(500)), pan=PAN))
+        correr(red.cajero(T).operar(Solicitud("retiro", "a", monto=dinero.pesos(500)), pan=PAN, pin=PIN_DEMO))
     assert red.cajero(T).caido and not any(d.encendido for d in red.cajero(T).dispositivos.values())
     with pytest.raises(CajeroFueraDeServicio):
-        correr(red.cajero(T).operar(Solicitud("retiro", "b", monto=dinero.pesos(500)), pan=PAN))
+        correr(red.cajero(T).operar(Solicitud("retiro", "b", monto=dinero.pesos(500)), pan=PAN, pin=PIN_DEMO))
     correr(red.cajero(T).recuperar())
     assert not red.cajero(T).caido and all(d.encendido for d in red.cajero(T).dispositivos.values())
-    assert correr(red.cajero(T).operar(Solicitud("retiro", "c", monto=dinero.pesos(500)), pan=PAN)).estado == Estado.CONFIRMADA
+    assert correr(red.cajero(T).operar(Solicitud("retiro", "c", monto=dinero.pesos(500)), pan=PAN, pin=PIN_DEMO)).estado == Estado.CONFIRMADA
     red.cerrar()
 
 
@@ -210,7 +210,7 @@ def test_el_cuadre_de_un_cajero_apagado_da_503(tmp_path):
 
     with TestClient(crear_app(tmp_path / "api.sqlite3", cajeros=1, reenvio_en_fondo=False)) as c:
         c.post(f"/cajeros/{T}/fallas", json={"dispositivo": "efectivo", "falla": "corte_energia", "comando": "CashDispenser.Dispense"})
-        c.post(f"/cajeros/{T}/operaciones", json={"tipo": "retiro", "pan": PAN, "monto_pesos": 500, "llave_idem": "x"})
+        c.post(f"/cajeros/{T}/operaciones", json={"tipo": "retiro", "pan": PAN, "pin": PIN_DEMO, "monto_pesos": 500, "llave_idem": "x"})
         assert c.get(f"/cajeros/{T}/cuadre").status_code == 503
         c.post(f"/cajeros/{T}/reiniciar")
         assert c.get(f"/cajeros/{T}/cuadre").json()["estado"] == "CUADRA"

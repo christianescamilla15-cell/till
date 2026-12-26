@@ -29,17 +29,19 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Any
 
-from till import dinero
+from till import dinero, pin as cifrado
 from till.core.bitacora import Bitacora, Estado
 from till.core.reversas import ReenvioReversas
 from till.db import BaseDatos
 from till.devices import (
     Camara,
+    CodigoTerminacion,
     CorteDeEnergia,
     ImpresoraComprobantes,
     LectorTarjetas,
     RecicladorEfectivo,
     SesionTarjeta,
+    TecladoCifrador,
 )
 from till.dinero import Mezcla
 from till.host import iso
@@ -145,6 +147,7 @@ class Cajero:
         reversas: ReenvioReversas,
         reciclador: RecicladorEfectivo,
         lector: LectorTarjetas,
+        teclado: TecladoCifrador,
         impresora: ImpresoraComprobantes,
         camara: Camara,
         reloj: Callable[[], datetime] = ahora_utc,
@@ -158,6 +161,7 @@ class Cajero:
         self.reversas = reversas
         self.reciclador = reciclador
         self.lector = lector
+        self.teclado = teclado
         self.impresora = impresora
         self.camara = camara
         self.reloj = reloj
@@ -167,12 +171,17 @@ class Cajero:
 
     @property
     def dispositivos(self) -> dict[str, Any]:
-        return {"efectivo": self.reciclador, "tarjeta": self.lector, "impresora": self.impresora, "camara": self.camara}
+        return {
+            "efectivo": self.reciclador, "tarjeta": self.lector, "teclado": self.teclado,
+            "impresora": self.impresora, "camara": self.camara,
+        }
 
     # =========================================================================
-    async def operar(self, s: Solicitud, pan: str | None = None) -> Resultado:
-        """Ejecuta una operación completa. ``pan`` simula insertar la tarjeta."""
+    async def operar(self, s: Solicitud, pan: str | None = None, pin: str | None = None) -> Resultado:
+        """Ejecuta una operación completa. ``pan`` simula insertar la tarjeta y ``pin``, teclearlo en el teclado."""
         s.validar()
+        if pin is not None:
+            cifrado.validar(pin)  # antes de tomar la tarjeta
         if self.caido:
             raise CajeroFueraDeServicio(f"{self.terminal}: fuera de servicio, requiere reinicio")
         huella = self._huella(s, pan)
@@ -187,6 +196,8 @@ class Cajero:
                 return self._resultado(previa["id"], repetida=True)
             if pan is not None:
                 self.lector.insertar(pan)
+            if pin is not None:
+                self.teclado.teclear(pin)
             tx = self.bitacora.crear(self.terminal, s.tipo, s.llave_idem, s.destino, s.monto, huella)
             tx_id = tx["id"]
             try:
@@ -194,12 +205,15 @@ class Cajero:
                 sesion = await self._leer_tarjeta(tx_id)
                 if sesion is not None:
                     try:
-                        if s.tipo == "retiro":
+                        if not await self._pedir_pin(tx_id):
+                            pass  # cancelada: ni efectivo contado ni mensaje al banco
+                        elif s.tipo == "retiro":
                             await self._retiro(tx_id, s, sesion)
                         else:
                             await self._ingreso(tx_id, s, sesion)
                     finally:
-                        sesion.olvidar()  # el PAN sale de memoria pase lo que pase
+                        sesion.olvidar()  # el PAN y el PIN salen de memoria pase lo que pase
+                        self.teclado.olvidar()
                 await self._expulsar_tarjeta()
                 await self.reversas.intentar_tx(tx_id)  # primer intento inmediato
                 await self._comprobante(tx_id)
@@ -213,7 +227,8 @@ class Cajero:
             return self._resultado(tx_id)
 
     def _huella(self, s: Solicitud, pan: str | None) -> str:
-        """Huella de la solicitud (sin el PAN: la tarjeta entra por su token con llave)."""
+        """Huella de la solicitud, sin el PAN (la tarjeta entra por su token con llave) y sin rastro del PIN: con 10,000
+        combinaciones, hasta un hash se adivina. Otro intento de PIN es otra operación, con otra llave de idempotencia."""
         token = self.lector.tokenizador.token(pan) if pan is not None else None
         billetes = sorted(dinero.limpiar(s.billetes).items())
         cuerpo = json.dumps([self.terminal, s.tipo, s.monto, billetes, s.destino, token], separators=(",", ":"))
@@ -233,6 +248,13 @@ class Cajero:
         self.bitacora.actualizar(tx_id, token=t.datos["token"], enmascarado=t.datos["enmascarado"])
         return self.lector.sesion
 
+    async def _pedir_pin(self, tx_id: str) -> bool:
+        t = await self.teclado.ejecutar("Keyboard.PinEntry")
+        if not t.ok:
+            motivo = "no se tecleó el PIN a tiempo" if t.codigo is CodigoTerminacion.TIEMPO_AGOTADO else f"PIN: {t.error}"
+            self.bitacora.transicion(tx_id, Estado.CANCELADA, motivo=motivo)
+        return t.ok
+
     async def _expulsar_tarjeta(self) -> None:
         if self.lector.con_tarjeta:
             await self.lector.ejecutar("CardReader.Eject")
@@ -248,10 +270,15 @@ class Cajero:
         if not ac.ok:
             self.bitacora.transicion(tx_id, Estado.CANCELADA, motivo=f"chip: {ac.error}")
             return None
+        clave = await self.teclado.ejecutar("PinPad.GetPinBlock", pan=sesion.pan)
+        if not clave.ok:
+            self.bitacora.transicion(tx_id, Estado.CANCELADA, motivo=f"PIN: {clave.error}")
+            return None
         # Write-ahead: STAN, fecha y RRN quedan en la bitácora ANTES de enviar la 0200.
         self.bitacora.transicion(tx_id, Estado.AUTORIZANDO, stan=stan, f7=f7, rrn=rrn, monto=monto)
         msg = self.cliente.financiera(
-            self.datos, tipo, monto, stan, f7, rrn, momento, sesion.pan, ac.datos["campo55"], destino
+            self.datos, tipo, monto, stan, f7, rrn, momento, sesion.pan, ac.datos["campo55"], destino,
+            clave.datos["bloque"], clave.datos["ksn"],
         )
         try:
             resp = await self.cliente.solicitar(msg)

@@ -13,7 +13,7 @@ máquinas que hacen lo que hace un cajero humano en ventanilla (retiro, depósit
 remesa) con las garantías que un banco exige. Esta visión cubre la **Etapa 1** (automatización determinista,
 con todo lo físico y el banco simulados) y deja trazada la **Etapa 2** (IA detrás de una compuerta de reglas).
 
-Fuera de alcance: hardware real, emisión de tarjetas, PIN, liquidación interbancaria, multimoneda y el
+Fuera de alcance: hardware real, emisión de tarjetas, liquidación interbancaria, multimoneda y el
 proceso de aclaraciones con el cliente (ver «Alcance honesto» en el README).
 
 ## 2. Partes interesadas y sus preocupaciones
@@ -82,9 +82,9 @@ La **línea base** es `main` al 18-nov-2026 (`b2c36fd`). El **objetivo de transi
 |---|---|---|---|
 | Negocio | Retiro, depósito, pago de crédito y remesa; cuadre; flota simulada | Igual, con el límite diario por **día de negocio** en hora de la Ciudad de México y rechazo de llaves reutilizadas | Lo mismo con clientes reales en el piloto, convivencia con la ventanilla, proceso de aclaraciones |
 | Datos | Bitácora y libro en SQLite (WAL); PAN tokenizado | Huella de la solicitud en la bitácora; columnas editables fijas; contrato OpenAPI versionado; lote golden de un día | Una base por cajero con réplica al centro de datos; tokenización en bóveda/HSM |
-| Aplicación | Núcleo, API FastAPI, demo web; la API corre en el navegador (Pyodide) | Validación del depósito antes del escrow; nada empieza en un cajero apagado; motor con `tzdata` | Adaptador de `till/devices` a proveedores de servicio reales (XFS4IoT o el que exista); PIN con EPP y DUKPT |
+| Aplicación | Núcleo, API FastAPI, demo web; la API corre en el navegador (Pyodide) | Validación del depósito antes del escrow; nada empieza en un cajero apagado; motor con `tzdata`; PIN cifrado con una llave por operación, con teclado y bóveda simulados | Adaptador de `till/devices` a proveedores de servicio reales (XFS4IoT o el que exista); EPP certificado y HSM |
 | Tecnología | Vercel estático; sin CI | CI con pruebas en 3.12 y en el runtime de Pyodide (3.14), E2E de Playwright, CodeQL, Semgrep, Trivy, gitleaks, SBOM; Dependabot | PC industrial con TPM, UPS, WAN + LTE con IPsec; switch ISO 8583 con MAC; despliegue por anillos |
-| Calidad | 65 funciones de prueba (92 casos); sin tabla de reglas | 95 reglas → pruebas verificadas; máquinas de estado con todas sus transiciones inválidas; paridad golden con controles negativos | Las mismas pruebas de fallas provocadas físicamente en el laboratorio |
+| Calidad | 65 funciones de prueba (92 casos); sin tabla de reglas | 105 reglas → pruebas verificadas; máquinas de estado con todas sus transiciones inválidas; paridad golden con controles negativos | Las mismas pruebas de fallas provocadas físicamente en el laboratorio |
 
 ## 6. Brechas
 
@@ -96,7 +96,8 @@ La **línea base** es `main` al 18-nov-2026 (`b2c36fd`). El **objetivo de transi
 | La misma llave con otra solicitud devolvía la operación original | Un cliente podía creer que operó otro monto | Huella de la solicitud (regla I2) | Cerrada en esta rama |
 | El límite «diario» nunca se reiniciaba | Límite de por vida | Día de negocio en hora de México (reglas H3–H4) | Cerrada en esta rama |
 | Hardware real y certificación EMV/PCI | Sin esto no hay piloto | Oleada 0 · laboratorio | Abierta (fuera del repositorio) |
-| PIN, EPP, DUKPT, MAC en ISO 8583, liquidación real | Requisitos de producción | Etapa 1 en laboratorio | Abierta, declarada en el README |
+| El cajero autorizaba sólo con la tarjeta, sin PIN | Quien encontrara una tarjeta podía retirar | PIN con AES DUKPT y bloque de formato 4 (reglas N1–N10, [ADR 0006](../adr/0006-pin-con-llave-por-operacion.md)) | Cerrada el 26-dic-2026, con teclado y bóveda simulados |
+| EPP certificado, HSM, carga remota de llaves, MAC en ISO 8583, liquidación real | Requisitos de producción | Etapa 1 en laboratorio | Abierta, declarada en el README |
 | Monitoreo central, despliegue por anillos | Operar 15 000 equipos | Oleada 2 · región | Abierta |
 
 ## 7. Hoja de ruta (fases E–F)

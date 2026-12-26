@@ -359,7 +359,7 @@
     </element>
     <element identifier="ac-dispositivos" xsi:type="ApplicationComponent">
       <name xml:lang="es">Dispositivos simulados</name>
-      <documentation xml:lang="es">Reciclador, lector EMV, impresora y cámara con inyección de fallas.</documentation>
+      <documentation xml:lang="es">Reciclador, lector, teclado, impresora y cámara con inyección de fallas.</documentation>
       <properties>
         <property propertyDefinitionRef="pd-codigo">
           <value xml:lang="es">till/devices/base.py</value>
@@ -395,7 +395,7 @@
     </element>
     <element identifier="ac-traza" xsi:type="ApplicationComponent">
       <name xml:lang="es">Traza ISO 8583</name>
-      <documentation xml:lang="es">Lo que viajó, sin PAN en claro ni campo 55.</documentation>
+      <documentation xml:lang="es">Lo que viajó, sin PAN en claro, campo 55 ni bloque de PIN.</documentation>
       <properties>
         <property propertyDefinitionRef="pd-codigo">
           <value xml:lang="es">till/host/traza.py</value>
@@ -408,6 +408,15 @@
       <properties>
         <property propertyDefinitionRef="pd-codigo">
           <value xml:lang="es">till/seguridad.py</value>
+        </property>
+      </properties>
+    </element>
+    <element identifier="ac-pin" xsi:type="ApplicationComponent">
+      <name xml:lang="es">PIN cifrado</name>
+      <documentation xml:lang="es">Una llave por operación (AES DUKPT) y bloque de formato 4.</documentation>
+      <properties>
+        <property propertyDefinitionRef="pd-codigo">
+          <value xml:lang="es">till/pin.py</value>
         </property>
       </properties>
     </element>
@@ -858,6 +867,8 @@
     <relationship identifier="r89" source="ac-enlace" target="ac-cliente-iso" xsi:type="Serving" />
     <relationship identifier="r90" source="ac-traza" target="ac-cliente-iso" xsi:type="Serving" />
     <relationship identifier="r91" source="ac-seguridad" target="ac-dispositivos" xsi:type="Serving" />
+    <relationship identifier="r91b" source="ac-pin" target="ac-dispositivos" xsi:type="Serving" />
+    <relationship identifier="r91c" source="ac-pin" target="ac-autorizador" xsi:type="Serving" />
     <relationship identifier="r92" source="ac-maquina" target="ac-cuadre" xsi:type="Serving" />
     <relationship identifier="r93" source="ac-autorizador" target="ac-cuadre" xsi:type="Serving">
       <name xml:lang="es">totales del banco</name>
@@ -1064,6 +1075,7 @@
         <node identifier="v-aplicacion-do-asientos" elementRef="do-asientos" xsi:type="Element" x="800" y="740" w="220" h="70" />
         <node identifier="v-aplicacion-do-mensaje" elementRef="do-mensaje" xsi:type="Element" x="20" y="860" w="220" h="70" />
         <node identifier="v-aplicacion-do-token" elementRef="do-token" xsi:type="Element" x="280" y="860" w="220" h="70" />
+        <node identifier="v-aplicacion-ac-pin" elementRef="ac-pin" xsi:type="Element" x="540" y="860" w="220" h="70" />
         <connection identifier="v-aplicacion-r65" relationshipRef="r65" xsi:type="Relationship" source="v-aplicacion-ac-maquina" target="v-aplicacion-as-autorizar" />
         <connection identifier="v-aplicacion-r66" relationshipRef="r66" xsi:type="Relationship" source="v-aplicacion-ac-reversas" target="v-aplicacion-as-revertir" />
         <connection identifier="v-aplicacion-r67" relationshipRef="r67" xsi:type="Relationship" source="v-aplicacion-ac-libro" target="v-aplicacion-as-registrar" />
@@ -1081,6 +1093,8 @@
         <connection identifier="v-aplicacion-r89" relationshipRef="r89" xsi:type="Relationship" source="v-aplicacion-ac-enlace" target="v-aplicacion-ac-cliente-iso" />
         <connection identifier="v-aplicacion-r90" relationshipRef="r90" xsi:type="Relationship" source="v-aplicacion-ac-traza" target="v-aplicacion-ac-cliente-iso" />
         <connection identifier="v-aplicacion-r91" relationshipRef="r91" xsi:type="Relationship" source="v-aplicacion-ac-seguridad" target="v-aplicacion-ac-dispositivos" />
+        <connection identifier="v-aplicacion-r91b" relationshipRef="r91b" xsi:type="Relationship" source="v-aplicacion-ac-pin" target="v-aplicacion-ac-dispositivos" />
+        <connection identifier="v-aplicacion-r91c" relationshipRef="r91c" xsi:type="Relationship" source="v-aplicacion-ac-pin" target="v-aplicacion-ac-autorizador" />
         <connection identifier="v-aplicacion-r92" relationshipRef="r92" xsi:type="Relationship" source="v-aplicacion-ac-maquina" target="v-aplicacion-ac-cuadre" />
         <connection identifier="v-aplicacion-r93" relationshipRef="r93" xsi:type="Relationship" source="v-aplicacion-ac-autorizador" target="v-aplicacion-ac-cuadre" />
         <connection identifier="v-aplicacion-r94" relationshipRef="r94" xsi:type="Relationship" source="v-aplicacion-ac-red" target="v-aplicacion-ac-api" />
